@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
 import { projectElementorData, type ProjectionLevel } from '../projection.js';
 import { resolvePayloadViaResource } from '../page-resource-cache.js';
@@ -241,7 +242,7 @@ export function registerPageTools(
       if (!element) throw new Error(`No element at index ${section_index}`);
 
       // For L2/L3, queue the creation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { page_id, section_index, template_title, template_type, status },
@@ -341,7 +342,7 @@ export function registerPageTools(
       }
       
       // L2 always queues regardless of write_mode
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { id, elementor_data },
@@ -427,7 +428,7 @@ export function registerPageTools(
       }
       
       // For L2/L3, queue the operation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { sources, save_as_template, write_to_page },
@@ -546,7 +547,7 @@ export function registerPageTools(
       }
       
       // For L2/L3, queue the creation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { page_id, template_title, status },

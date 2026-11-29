@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
 
 export function registerImportExportTools(
@@ -40,8 +41,8 @@ export function registerImportExportTools(
           };
         }
         
-        // For L2/L3, queue the creation
-        if (level === 'L2' || level === 'L3') {
+        // For L2/L3, queue the creation when change queue is supported
+        if (shouldQueueGovernanceChange(client, level)) {
           const change = await client.createChange({
             operation: 'import_external_data',
             params: {
@@ -79,18 +80,20 @@ export function registerImportExportTools(
           };
         }
         
-        // L1 or L0 - direct execution (should not happen as we set L2)
-        // For safety, we still queue
-        const change = await client.createChange({
-          operation: 'import_external_data',
-          params: args,
-          note: `Import ${args.post_type} from ${args.format} data`,
+        // L0/L1 or standalone-free fallback — execute directly
+        const result = await client.importExternalData({
+          format: args.format,
+          data: args.data,
+          post_type: args.post_type,
+          field_mapping: args.field_mapping,
+          duplicate_detection: args.duplicate_detection,
+          dry_run: args.dry_run,
         });
         
         return {
           content: [{
             type: 'text',
-            text: `Import queued (change ID: ${change.id}). This operation requires review before execution.`,
+            text: JSON.stringify(result, null, 2),
           }],
         };
       } catch (error) {

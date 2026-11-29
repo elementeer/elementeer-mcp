@@ -7,6 +7,7 @@ import type {
   GlobalTypographyEntry,
 } from '../client.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import type { ElementeerTemplate } from '@elementeer/shared';
 import {
   assertNativeWriteAllowed,
@@ -421,7 +422,7 @@ export function registerWizardTools(
       }
       
       // L2 always queues regardless of write_mode
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { media_id },

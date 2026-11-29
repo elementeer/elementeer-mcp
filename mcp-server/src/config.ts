@@ -10,6 +10,7 @@ const DEFAULT_CONFIG_PATH = path.join(os.homedir(), '.elementeer', 'config.json'
 interface ClientCacheEntry {
   url: string;
   apiKey: string;
+  activationMode?: string;
   client: ElementeerClient;
 }
 
@@ -86,12 +87,24 @@ export function getClient(siteId?: string): ElementeerClient {
   const cacheKey = `${getConfigPath()}\0${site.id}`;
   const cached = clients.get(cacheKey);
 
-  if (cached && cached.url === site.url && cached.apiKey === site.apiKey) {
+  if (
+    cached &&
+    cached.url === site.url &&
+    cached.apiKey === site.apiKey &&
+    cached.activationMode === site.activationMode
+  ) {
     return cached.client;
   }
 
-  const client = new ElementeerClient(site.url, site.apiKey);
-  clients.set(cacheKey, { url: site.url, apiKey: site.apiKey, client });
+  const client = new ElementeerClient(site.url, site.apiKey, {
+    activationMode: site.activationMode,
+  });
+  clients.set(cacheKey, {
+    url: site.url,
+    apiKey: site.apiKey,
+    activationMode: site.activationMode,
+    client,
+  });
   return client;
 }
 

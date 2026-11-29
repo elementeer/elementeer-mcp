@@ -5,6 +5,12 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1] - 2026-11-29
+
+### Fixed
+- **Standalone Free Direct Write Execution**: Added `supportsChangeQueue()` on `ElementeerClient` (respecting `activationMode: 'standalone-free'` and discovered REST routes) and `shouldQueueGovernanceChange()` in `governance-helper.ts`, so Free write tools (including `update_page_data`, `update_site_settings`, `set_global_colors`, `set_global_typography`, `set_site_logo`, `update_seo_meta`, `update_template_data`, `save_page_section_as_template`, `save_full_page_as_template`, `compose_page_from_templates`, `flush_elementor_cache`, `clean_database`, `create_form_light`, and Free runtime wizard presets) execute directly on standalone Free sites when the Pro Change Queue (`/changes/queue`) is absent while preserving Pro Change Queue governance and L3 consent checks.
+- **Preflight Route Mapping**: Added `publish_page` (`PUT /pages/{id}/status`) to `OPERATION_ROUTE_MAP` in `ElementeerClient.preflightRoute()`.
+
 ## [2.5.0] - 2026-11-29
 
 ### Added

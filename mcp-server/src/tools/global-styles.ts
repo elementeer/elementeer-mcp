@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient, GlobalColor, GlobalTypographyEntry } from '../client.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
 
 const colorSchema = z.object({
@@ -111,7 +112,7 @@ export function registerGlobalStylesTools(
       }
       
       // L2 always queues regardless of write_mode
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { colors, slot },
@@ -182,7 +183,7 @@ export function registerGlobalStylesTools(
       }
       
       // L2 always queues regardless of write_mode
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { typography, slot },

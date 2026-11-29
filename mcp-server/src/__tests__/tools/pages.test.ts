@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerPageTools } from '../../tools/pages.js';
-import type { ElementeerClient } from '../../client.js';
+import { ElementeerClient } from '../../client.js';
 
 function makeClient(overrides: Partial<Record<keyof ElementeerClient, unknown>> = {}): ElementeerClient {
   return {
@@ -260,6 +260,53 @@ describe('Page tools', () => {
 
       expect(getClient).toHaveBeenCalledWith('prod');
       expect(client.createChange).toHaveBeenCalled();
+    });
+
+    it('executes directly via updatePageData when client.supportsChangeQueue() returns false', async () => {
+      const data = [{ id: 'c1', elType: 'container', elements: [] }];
+      const freeClient = makeClient({ supportsChangeQueue: vi.fn().mockReturnValue(false) });
+      vi.mocked(getClient).mockReturnValueOnce(freeClient);
+
+      const result = await callTool('update_page_data', { id: 42, elementor_data: data });
+
+      expect(freeClient.updatePageData).toHaveBeenCalledWith(42, data);
+      expect(freeClient.createChange).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('Page 42 updated');
+    });
+
+    it('executes directly via updatePageData when real ElementeerClient has activationMode standalone-free', async () => {
+      const data = [{ id: 'c1', elType: 'container', elements: [] }];
+      const realFreeClient = new ElementeerClient({
+        url: 'https://example.com',
+        apiKey: 'ek_free',
+        activationMode: 'standalone-free',
+      });
+      const updateSpy = vi.spyOn(realFreeClient, 'updatePageData').mockResolvedValueOnce({ id: 42, updated: true } as any);
+      const queueSpy = vi.spyOn(realFreeClient, 'createChange');
+      vi.mocked(getClient).mockReturnValueOnce(realFreeClient);
+
+      const result = await callTool('update_page_data', { id: 42, elementor_data: data });
+
+      expect(realFreeClient.supportsChangeQueue()).toBe(false);
+      expect(updateSpy).toHaveBeenCalledWith(42, data);
+      expect(queueSpy).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('Page 42 updated');
+    });
+
+    it('still queues via createChange when client.supportsChangeQueue() returns true', async () => {
+      const data = [{ id: 'c1', elType: 'container', elements: [] }];
+      const proClient = makeClient({ supportsChangeQueue: vi.fn().mockReturnValue(true) });
+      vi.mocked(getClient).mockReturnValueOnce(proClient);
+
+      const result = await callTool('update_page_data', { id: 42, elementor_data: data });
+
+      expect(proClient.createChange).toHaveBeenCalledWith({
+        operation: 'update_page_data',
+        params: { id: 42, elementor_data: data },
+        note: 'Auto-queued by governance level L2',
+      });
+      expect(proClient.updatePageData).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('Change queued for review');
     });
   });
 
