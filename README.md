@@ -65,12 +65,6 @@ Edit `~/.elementeer/config.json`:
 }
 ```
 
-### From Capacium
-
-```bash
-cap install elementeer-mcp
-```
-
 ---
 
 ## Tools
@@ -239,7 +233,6 @@ elementeer-mcp/
 │
 ├── mirror/                    # Free mirror staging & sync scripts
 │
-├── capability.yaml            # MCP capability manifest (65 capabilities)
 ├── TIERS.md                   # Tier comparison & pricing logic
 ├── CHANGELOG.md
 ├── ROADMAP.md
@@ -283,12 +276,6 @@ opencode mcp add elementeer -- elementeer-mcp
 ### Antigravity / Codex
 
 As configured in their respective `mcpServers` settings — use `elementeer-mcp` as the command and add site configuration in `~/.elementeer/config.json`.
-
-### Capacium
-
-```bash
-cap install elementeer-mcp
-```
 
 ---
 

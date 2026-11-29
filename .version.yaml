@@ -13,9 +13,6 @@ locations:
   - path: mcp-server/package.json
     pattern: '"version":\s*"([^"]+)"'
     required: true
-  - path: capability.yaml
-    pattern: '^version:\s*([^#\s]+)'
-    required: true
   - path: readme.txt
     pattern: '^Stable tag:\s*([^#\s]+)'
     required: false

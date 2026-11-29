@@ -1,6 +1,6 @@
 #!/bin/bash
 # SkillWeave Release Gate — tag version check
-# Enforces: capability.yaml version == package.json version
+# Enforces: all required .version.yaml locations match package.json
 #           new tag > existing tag on origin (semver)
 #           tag does NOT already exist on origin (unless --force)
 # Usage: bash scripts/release-check.sh [--force]
