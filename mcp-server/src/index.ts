@@ -1,12 +1,27 @@
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { getClient, getActiveSite } from './config.js';
 import { registerAllTools } from './tools/index.js';
 import { registerPageResourceTemplates } from './page-resource-cache.js';
 
+const require = createRequire(import.meta.url);
+
+function loadPackageVersion(): string {
+  try {
+    const pkg = require('../package.json') as { version?: unknown };
+    if (typeof pkg.version === 'string' && pkg.version.length > 0) {
+      return pkg.version;
+    }
+  } catch {
+    // Fallback when package.json cannot be resolved
+  }
+  return '2.5.0';
+}
+
 const server = new McpServer({
   name: 'elementeer-mcp',
-  version: '0.1.0',
+  version: loadPackageVersion(),
 });
 
 let activationMode: string | undefined;
