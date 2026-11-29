@@ -126,6 +126,7 @@ describe('ElementeerClient', () => {
         data: {
           routes: {
             '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+            '/elementeer/v1/pages/(?P<id>\\d+)/status': { methods: ['PUT'] },
           },
         },
       });
@@ -137,6 +138,43 @@ describe('ElementeerClient', () => {
         method: 'PUT',
         available: true,
       });
+      expect(client.preflightRoute('publish_page')).toEqual({
+        route: '/pages/{id}/status',
+        method: 'PUT',
+        available: true,
+      });
+    });
+
+    it('supportsChangeQueue returns false for standalone-free activationMode', () => {
+      const freeClient = new ElementeerClient({
+        url: 'https://example.com',
+        apiKey: 'ek_free',
+        activationMode: 'standalone-free',
+      });
+      expect(freeClient.supportsChangeQueue()).toBe(false);
+    });
+
+    it('supportsChangeQueue returns false when discovered routes lack POST /changes/queue and true when present', async () => {
+      mockedAxios.get = vi.fn().mockResolvedValueOnce({
+        data: {
+          routes: {
+            '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+          },
+        },
+      });
+      await client.discoverRoutes();
+      expect(client.supportsChangeQueue()).toBe(false);
+
+      mockedAxios.get = vi.fn().mockResolvedValueOnce({
+        data: {
+          routes: {
+            '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+            '/elementeer/v1/changes/queue': { methods: ['POST'] },
+          },
+        },
+      });
+      await client.discoverRoutes();
+      expect(client.supportsChangeQueue()).toBe(true);
     });
   });
 

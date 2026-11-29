@@ -535,20 +535,50 @@ export interface ListTemplatesParams {
   category?: string;
 }
 
+export interface ElementeerClientOptions {
+  activationMode?: string;
+}
+
+export interface ElementeerClientConfig extends ElementeerClientOptions {
+  siteUrl?: string;
+  url?: string;
+  apiKey: string;
+}
+
 export class ElementeerClient {
   private http: AxiosInstance;
   private availableRoutes: Map<string, string[]> | null = null;
+  private routesDiscovered = false;
+  private activationMode?: string;
   /** Active change session id — sent as X-Elementeer-Session header on every write. */
   private currentSessionId: string | null = null;
 
-  constructor(siteUrl: string, apiKey: string) {
+  constructor(siteUrl: string, apiKey: string, options?: ElementeerClientOptions);
+  constructor(config: ElementeerClientConfig);
+  constructor(
+    siteUrlOrConfig: string | ElementeerClientConfig,
+    apiKey?: string,
+    options?: ElementeerClientOptions,
+  ) {
+    const siteUrl =
+      typeof siteUrlOrConfig === 'string'
+        ? siteUrlOrConfig
+        : (siteUrlOrConfig.siteUrl ?? siteUrlOrConfig.url ?? '');
+    const resolvedApiKey =
+      typeof siteUrlOrConfig === 'string'
+        ? (apiKey ?? '')
+        : siteUrlOrConfig.apiKey;
+    const resolvedOptions =
+      typeof siteUrlOrConfig === 'string' ? options : siteUrlOrConfig;
+
+    this.activationMode = resolvedOptions?.activationMode;
     const baseURL = siteUrl.replace(/\/$/, '') + '/wp-json/elementeer/v1';
 
     this.http = axios.create({
       baseURL,
       headers: {
-        'X-Elementeer-Key': apiKey,
-        Authorization: `Bearer ${apiKey}`,
+        'X-Elementeer-Key': resolvedApiKey,
+        Authorization: `Bearer ${resolvedApiKey}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
@@ -610,6 +640,7 @@ export class ElementeerClient {
       }
 
       this.availableRoutes = routes;
+      this.routesDiscovered = true;
       process.stderr.write(
         `[ElementeerClient] Route discovery complete: ${routes.size} routes found.\n`,
       );
@@ -620,8 +651,19 @@ export class ElementeerClient {
         `[ElementeerClient] Route discovery failed: ${message}. Assuming all routes available.\n`,
       );
       this.availableRoutes = null;
+      this.routesDiscovered = false;
       return this.availableRoutes;
     }
+  }
+
+  supportsChangeQueue(): boolean {
+    if (this.activationMode === 'standalone-free') {
+      return false;
+    }
+    if (this.routesDiscovered && this.availableRoutes && this.availableRoutes.size > 0) {
+      return this.isRouteAvailable('/changes/queue', 'POST');
+    }
+    return true;
   }
 
   isRouteAvailable(route: string, method: string): boolean {
@@ -650,6 +692,7 @@ export class ElementeerClient {
       compose_page_from_templates: { route: '/templates', method: 'POST' },
       update_template_data: { route: '/templates/{id}/data', method: 'PUT' },
       update_page_data: { route: '/pages/{id}/data', method: 'PUT' },
+      publish_page: { route: '/pages/{id}/status', method: 'PUT' },
       set_global_colors: { route: '/site/global-styles/colors', method: 'PUT' },
       set_global_typography: { route: '/site/global-styles/typography', method: 'PUT' },
       set_site_logo: { route: '/site/logo', method: 'PUT' },
