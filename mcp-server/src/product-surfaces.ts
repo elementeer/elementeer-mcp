@@ -78,6 +78,9 @@ export const FREE_PRODUCT_SURFACE: ProductSurfaceManifest = {
         'get_site_fingerprint',
         'get_destination_capabilities',
         'validate_elementor_write',
+        'evaluate_page_editability',
+        'validate_widget_controls',
+        'convert_responsive_controls',
       ],
     },
     {
@@ -101,8 +104,12 @@ export const FREE_PRODUCT_SURFACE: ProductSurfaceManifest = {
       toolIds: [
         'creator_mode',
         'compose_page_from_templates',
+        'compose_library_page',
+        'patch_composed_page',
         'update_page_data',
         'get_page_data',
+        'publish_page',
+        'set_homepage',
         'save_page_section_as_template',
         'save_full_page_as_template',
       ],
