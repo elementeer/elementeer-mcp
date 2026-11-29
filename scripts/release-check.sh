@@ -16,46 +16,66 @@
 
 set -euo pipefail
 
-FORCE="${1:-}"
+FORCE=""
+for arg in "$@"; do
+    case "$arg" in
+        --force)
+            FORCE="--force"
+            ;;
+        --pre-build|--post-build)
+            ;;
+        *)
+            echo "Unknown argument: $arg" >&2
+            exit 2
+            ;;
+    esac
+done
 
 # A manual dispatch is the only mode that supplies the tag explicitly; on a tag
-# push or create GITHUB_EVENT_NAME is not "workflow_dispatch" and the original
-# GITHUB_REF-derived tag below is used exactly as before.
+# push or create GITHUB_EVENT_NAME is not "workflow_dispatch" and the tag is
+# derived from GITHUB_REF when it is a tag ref (refs/tags/...). On branch pushes
+# (e.g. release-gate.yml on push to main) GITHUB_REF is refs/heads/..., so we
+# run version-sync check without check-tag or origin tag existence checks.
 IS_DISPATCH=0
 if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
     IS_DISPATCH=1
 fi
 
-# LVC-209: the version locations live in .version.yaml. Both this gate and the
-# bump tool read the SAME declaration via version-sync.py, so they cannot
-# drift from each other. This replaces the old 2-way package.json vs
-# capability.yaml grep, which never saw mcp-server/package.json and
-# silently ignored readme.txt.
-#
-# The pushed tag is read from GITHUB_REF (refs/tags/vX.Y.Z). On a manual
-# dispatch GITHUB_REF is the default branch, so the tag is read from RELEASE_TAG
-# instead — the value the workflow passes from the dispatch input. check-tag
-# runs `check` internally (locations vs each other) AND compares source_of_truth
-# against the tag. That second compare is the CAP-CI-001 case: a vX tag
-# pointing at a commit whose package.json still said an older version. Without
-# it, `check` passes a tag-vs-location drift, and the old derived-TAG logic
-# would then check the WRONG tag's existence on origin and pass.
+IS_TAG_REF=0
+case "${GITHUB_REF:-}" in
+    refs/tags/*)
+        IS_TAG_REF=1
+        ;;
+esac
+
+PUSHED_TAG=""
 if [ "$IS_DISPATCH" -eq 1 ]; then
-    PUSHED_TAG="${RELEASE_TAG:-}"   # v2.4.3, from the dispatch input
+    PUSHED_TAG="${RELEASE_TAG:-}"   # v2.5.0, from the dispatch input
     if [ -z "$PUSHED_TAG" ]; then
         echo "❌ RELEASE_TAG is empty on a workflow_dispatch" >&2
         echo "   The workflow must pass the dispatch tag; refusing to guess from GITHUB_REF." >&2
         exit 1
     fi
+    TAG_VER="${PUSHED_TAG#v}"
+    echo "  version-sync:"
+    if ! python3 scripts/version-sync.py check-tag "$TAG_VER"; then
+        echo "❌ VERSION SYNC FAILED: locations drifted or source_of_truth != tag"
+        exit 1
+    fi
+elif [ "$IS_TAG_REF" -eq 1 ]; then
+    PUSHED_TAG="${GITHUB_REF#refs/tags/}"  # v2.5.0
+    TAG_VER="${PUSHED_TAG#v}"              # 2.5.0
+    echo "  version-sync:"
+    if ! python3 scripts/version-sync.py check-tag "$TAG_VER"; then
+        echo "❌ VERSION SYNC FAILED: locations drifted or source_of_truth != tag"
+        exit 1
+    fi
 else
-    PUSHED_TAG="${GITHUB_REF##*/}"  # v2.4.2
-fi
-TAG_VER="${PUSHED_TAG#v}"           # 2.4.2
-
-echo "  version-sync:"
-if ! python3 scripts/version-sync.py check-tag "$TAG_VER"; then
-    echo "❌ VERSION SYNC FAILED: locations drifted or source_of_truth != tag"
-    exit 1
+    echo "  version-sync:"
+    if ! python3 scripts/version-sync.py check; then
+        echo "❌ VERSION SYNC FAILED: required version locations drifted"
+        exit 1
+    fi
 fi
 
 PKG_VER=$(python3 -c "import json; print(json.load(open('package.json'))['version'])" 2>/dev/null || echo "MISSING")
@@ -75,21 +95,27 @@ git fetch origin --tags --quiet 2>/dev/null || true
 
 # A manual dispatch backfills an existing tag (A3): the tag exists on origin by
 # definition, so it must not be required to be absent, and it is not a new
-# highest version. Both checks below are therefore applied only to a tag push
-# or tag create; the workflow's "Verify the release tag exists on origin" step
-# already proved the existence for a dispatch. Only the version-sync comparison
-# above stays binding on the dispatch path.
+# highest version. Similarly, on a branch ref (release-gate.yml on main) there is
+# no release tag being pushed. On a CI tag-push/tag-create event in release.yml,
+# the pushed tag already exists on origin by definition, so only local pre-push
+# runs enforce absence on origin.
 if [ "$IS_DISPATCH" -eq 1 ]; then
     echo "  origin checks:    skipped (dispatch backfills existing tag $TAG)"
+elif [ "$IS_TAG_REF" -eq 0 ]; then
+    echo "  origin checks:    skipped (non-tag ref ${GITHUB_REF:-local})"
 else
-    # Does tag already exist on origin?
-    if git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
-        if [ "$FORCE" = "--force" ]; then
-            echo "⚠️  Tag $TAG already exists on origin — --force allowed, will overwrite"
-        else
-            echo "❌ Tag $TAG already exists on origin"
-            echo "   Use --force to overwrite, or bump version higher"
-            exit 1
+    if [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${CI:-}" = "true" ]; then
+        echo "  origin absent:    skipped (CI tag event for $TAG)"
+    else
+        # Does tag already exist on origin?
+        if git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
+            if [ "$FORCE" = "--force" ]; then
+                echo "⚠️  Tag $TAG already exists on origin — --force allowed, will overwrite"
+            else
+                echo "❌ Tag $TAG already exists on origin"
+                echo "   Use --force to overwrite, or bump version higher"
+                exit 1
+            fi
         fi
     fi
 

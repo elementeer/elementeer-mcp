@@ -5,6 +5,18 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-11-29
+
+### Added
+- **Native Delivery & Editability Gate (Free)**: Added `evaluate_page_editability`, `publish_page`, and `set_homepage` with fail-closed hash-bound editability checks, fallback budget enforcement, and native Elementor tree validation (`153` Free tools, `285` Free+Advanced tools, `286` total tools).
+- **Library-First Idempotent Composition & Granular Patching (Free)**: Added `compose_library_page` and `patch_composed_page` with deterministic `componentKey` / `structureHash` deduplication, `CompositionManifest` output, and targeted element patching.
+- **Widget Control Validator & Responsive Control Roundtrip (Free)**: Added `validate_widget_controls` (covering `nav-menu` and `tp_*` widget schemas) and `convert_responsive_controls` for desktop, tablet, and mobile settings with `__globals__` binding preservation.
+
+### Changed
+- **Dynamic Runtime Version Reporting**: Updated CLI (`elementeer-mcp --version`) and MCP server initialization metadata to read the package version dynamically from `package.json`.
+- **Standalone Package Distribution**: Moved the type-only `@elementeer/shared` workspace reference to `devDependencies` and updated release packaging to build a standard `npm pack` tarball (`elementeer-mcp-v2.5.0.tgz`) installable outside the monorepo.
+- **Release Gate Script**: Updated `scripts/release-check.sh` to support branch-ref checks (`refs/heads/*`) without requiring tag checks while preserving tag-ref (`refs/tags/v*`) and `workflow_dispatch` validation.
+
 ## [2.4.3] - 2026-11-18
 
 No change to the MCP server.

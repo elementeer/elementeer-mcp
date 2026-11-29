@@ -166,8 +166,8 @@ jobs:
           cd mcp-server
           VERSION=$(node -p "require('./package.json').version")
           mkdir -p /tmp/release
-          cd dist
-          tar czf /tmp/release/elementeer-mcp-v$VERSION.tgz .
+          PACK_TGZ=$(npm pack --silent --pack-destination /tmp/release | tail -n 1)
+          mv "/tmp/release/$PACK_TGZ" "/tmp/release/elementeer-mcp-v$VERSION.tgz"
           echo "TGZ=/tmp/release/elementeer-mcp-v$VERSION.tgz" >> $GITHUB_ENV
           echo "VERSION=$VERSION" >> $GITHUB_ENV
       # The release object is not created or edited here, and the .tgz is not

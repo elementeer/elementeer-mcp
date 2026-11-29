@@ -11,10 +11,25 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = '1.0.0';
+const require = createRequire(import.meta.url);
+
+function loadPackageVersion(): string {
+  try {
+    const pkg = require('../package.json') as { version?: unknown };
+    if (typeof pkg.version === 'string' && pkg.version.length > 0) {
+      return pkg.version;
+    }
+  } catch {
+    // Fallback when package.json cannot be resolved
+  }
+  return '2.5.0';
+}
+
+const VERSION = loadPackageVersion();
 
 const args = process.argv.slice(2);
 const command = args[0];
