@@ -5,6 +5,12 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.4] - 2026-11-30
+
+### Fixed
+- **Capacium Source Install**: Build the MCP runtime during Capacium's source-based installation so `dist/index.js` and `dist/cli.js` exist before activation.
+- **Publish Signal**: Treat the Exchange's immediate asynchronous quality score as reporting rather than a post-publication failure gate; maturity enforcement belongs in a delayed check.
+
 ## [2.5.3] - 2026-11-30
 
 ### Changed
