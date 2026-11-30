@@ -5,6 +5,12 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.3] - 2026-11-30
+
+### Changed
+- **Primary Distribution**: Restored Capacium Exchange as the preferred installation path (`cap install elementeer-mcp`) with a version-coupled capability manifest and trusted GitHub OIDC publishing. The immutable GitHub release tarball remains the direct fallback.
+- **Installation Truth**: Removed the unpublished npm package from the quick start and badges instead of presenting npmjs.org as an available registry.
+
 ## [2.5.2] - 2026-11-29
 
 ### Changed
