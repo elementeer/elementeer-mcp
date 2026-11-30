@@ -1,6 +1,5 @@
 [![CI](https://github.com/elementeer/elementeer-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/elementeer/elementeer-mcp/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/elementeer/elementeer-mcp/actions/workflows/codeql.yml/badge.svg)](https://github.com/elementeer/elementeer-mcp/actions/workflows/codeql.yml)
-[![npm](https://img.shields.io/npm/v/@elementeer/mcp?color=6A35FF)](https://www.npmjs.com/package/@elementeer/mcp)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg?logo=node.js)](./mcp-server/package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4%2B-3178c6.svg?logo=typescript)](./mcp-server/package.json)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
@@ -30,10 +29,22 @@ Download from [elementeer/elementeer](https://github.com/elementeer/elementeer) 
 
 ### 2. Install the MCP server
 
+Preferred — install from the Capacium Exchange:
+
 ```bash
-npm install -g @elementeer/mcp
+cap install elementeer-mcp
 elementeer-mcp init   # creates ~/.elementeer/config.json
 ```
+
+Direct fallback — install the immutable GitHub release tarball:
+
+```bash
+npm install -g https://github.com/elementeer/elementeer-mcp/releases/download/v2.5.3/elementeer-mcp-v2.5.3.tgz
+elementeer-mcp init
+```
+
+`@elementeer/mcp` is not published to npmjs.org. npm is used only as the
+installer for the release tarball in the fallback path.
 
 ### 3. Configure your sites
 

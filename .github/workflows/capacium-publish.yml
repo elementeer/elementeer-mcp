@@ -1,0 +1,30 @@
+name: Publish to Capacium Exchange
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the distributable MCP runtime
+        run: |
+          npm ci
+          npm run build
+      - uses: Capacium/capacium-action-publish@v1
+        with:
+          use_oidc: "true"
+          capability_path: ./capability.yaml
+          capacium_version: "capacium==1.1.10"
+          fail_on_quality_below: "40"
