@@ -36,6 +36,12 @@ switch (command) {
         console.log(`elementeer-mcp v${VERSION}`);
         process.exit(0);
         break;
+    case 'help':
+    case '--help':
+    case '-h':
+        console.log('Usage: elementeer-mcp [init|sites|version]');
+        process.exit(0);
+        break;
     case 'init': {
         const configDir = path.join(os.homedir(), '.elementeer');
         const configPath = path.join(configDir, 'config.json');

@@ -5,6 +5,11 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.6] - 2026-12-01
+
+### Fixed
+- **Capacium Activation Probes**: Route the MCP command through the compiled CLI entrypoint. With no arguments it starts the stdio server; `--version` and `--help` now satisfy Capacium's activation probes without changing the client-facing MCP behavior.
+
 ## [2.5.5] - 2026-11-30
 
 ### Fixed

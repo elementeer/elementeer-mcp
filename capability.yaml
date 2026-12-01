@@ -1,5 +1,5 @@
 name: elementeer-mcp
-version: 2.5.5
+version: 2.5.6
 kind: mcp-server
 owner: elementeer
 license: Apache-2.0
@@ -24,7 +24,7 @@ mcp:
   transport: stdio
   command: node
   args:
-    - dist/index.js
+    - dist/cli.js
   supported_clients:
     - opencode
     - claude-code
