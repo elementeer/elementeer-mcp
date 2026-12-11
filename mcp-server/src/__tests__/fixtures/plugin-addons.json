@@ -1,0 +1,12 @@
+{
+  "_provenance": {
+    "recorded_at": "2026-12-11",
+    "source": "https://preview.fusionaize.com, response bodies observed while elementeer-mcp 2.5.6 executed list_active_addons and widget_census (read-only)",
+    "plugin_version": "unconfirmed (the preview does not report it)",
+    "note": "The preview has no addon registered, so both bodies carry an empty list. Entry-level fields are covered from includes/Api/Addons.php in the test, not from this file."
+  },
+  "responses": {
+    "/addons": { "addons": [], "total": 0 },
+    "/addons/detailed": { "addons": [], "total": 0 }
+  }
+}
