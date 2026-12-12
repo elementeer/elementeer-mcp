@@ -3,8 +3,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
 import {
   assertPublishOrHomepageAllowed,
+  ACCEPTED_CONTENT_HASH_PATTERN,
   CONTENT_HASH_LENGTH,
-  CONTENT_HASH_PATTERN,
+  LEGACY_MD5_HASH_LENGTH,
   defaultEditabilityGateStore,
   EditabilityGateError,
   evaluateAndRecordEditability,
@@ -20,13 +21,17 @@ import {
 } from '../native-delivery-mode.js';
 
 /**
- * Page content_hash as the plugin returns it (canonical form v1): SHA-256,
- * 64 lowercase hex characters.
+ * Page content_hash as a caller passes it: the v1 SHA-256 form (64 lowercase hex,
+ * the contract) or the pre-v1 MD5 form (32 lowercase hex) of an older plugin.
+ * The schema accepts both so the MCP and the plugin can be updated in either order;
+ * the plugin's content_hash_spec decides at use time (CONTENT_HASH_STALE_FORMAT
+ * for a 32-character value against a sha256 plugin).
  */
-export const ContentHashSchema = z
-  .string()
-  .length(CONTENT_HASH_LENGTH)
-  .regex(CONTENT_HASH_PATTERN, `content_hash must be ${CONTENT_HASH_LENGTH} lowercase hex characters (SHA-256, canonical form v1)`);
+export const CONTENT_HASH_FORMAT_ERROR =
+  `INVALID_CONTENT_HASH_FORMAT: content_hash must be ${CONTENT_HASH_LENGTH} lowercase hex characters ` +
+  `(SHA-256, canonical form v1) or ${LEGACY_MD5_HASH_LENGTH} lowercase hex characters (pre-v1 MD5 of a plugin without content_hash_spec)`;
+
+export const ContentHashSchema = z.string().regex(ACCEPTED_CONTENT_HASH_PATTERN, CONTENT_HASH_FORMAT_ERROR);
 
 export const OperatorOverrideSchema = z.object({
   operator: z.string().min(1),
@@ -222,7 +227,7 @@ export function registerEditabilityTools(
       site_id: z.string().optional().describe('Site ID from config'),
       page_id: z.number().int().positive().describe('Page ID to publish'),
       expected_content_hash: ContentHashSchema.optional().describe(
-        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters)',
+        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters; the 32-character MD5 of an older plugin without content_hash_spec is accepted with a CONTENT_HASH_CONTRACT_MISMATCH warning)',
       ),
     },
     async ({ site_id, page_id, expected_content_hash }) => {
@@ -277,7 +282,7 @@ export function registerEditabilityTools(
         .nonnegative()
         .describe('Page ID to assign as homepage (0 to reset to latest posts)'),
       expected_content_hash: ContentHashSchema.optional().describe(
-        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters)',
+        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters; the 32-character MD5 of an older plugin without content_hash_spec is accepted with a CONTENT_HASH_CONTRACT_MISMATCH warning)',
       ),
     },
     async ({ site_id, page_id, expected_content_hash }) => {

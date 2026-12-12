@@ -59,6 +59,7 @@ export type EditabilityGateErrorCode =
   | 'EDITABILITY_GATE_STALE_HASH'
   | 'EDITABILITY_GATE_BLOCKED'
   | 'EDITABILITY_GATE_EXPIRED'
+  | 'CONTENT_HASH_STALE_FORMAT'
   | 'FALLBACK_BUDGET_EXCEEDED'
   | 'FALLBACK_OWNER_REQUIRED'
   | 'INVALID_OPERATOR_OVERRIDE'
@@ -179,6 +180,35 @@ export type PageContentHash = string;
 export const CONTENT_HASH_TAG = 'elementeer-content-hash-v1';
 export const CONTENT_HASH_LENGTH = 64;
 export const CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Pre-v1 plugins (no content_hash_spec) return md5(wp_json_encode(data)): 32 lowercase hex characters. */
+export const LEGACY_MD5_HASH_LENGTH = 32;
+export const LEGACY_MD5_HASH_PATTERN = /^[0-9a-f]{32}$/;
+
+/**
+ * Forms a caller may pass as expected_content_hash or OperatorOverride.contentHash:
+ * the v1 SHA-256 (64 hex) or the pre-v1 MD5 (32 hex). Which one is usable is decided
+ * at use time by the plugin's own declaration (content_hash_spec), so the MCP and the
+ * plugin can be updated in either order.
+ */
+export const ACCEPTED_CONTENT_HASH_PATTERN = /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/;
+
+export function isLegacyMd5Hash(value: unknown): value is string {
+  return typeof value === 'string' && LEGACY_MD5_HASH_PATTERN.test(value);
+}
+
+/**
+ * Message for a 32-character (pre-v1 MD5) value given where the current page hash is
+ * the v1 SHA-256 form: the caller holds a hash read from an older plugin and must re-read it.
+ */
+export function staleContentHashFormatMessage(field: string, pageId: number | string, currentHash: string): string {
+  return (
+    `${field} for page ${String(pageId)} is a ${LEGACY_MD5_HASH_LENGTH}-character pre-v1 MD5 hash, but the plugin ` +
+    `declares content_hash_spec sha256 (${CONTENT_HASH_LENGTH} hex, canonical form v1) and the current page ` +
+    `content_hash has ${currentHash.length} characters. Re-read the hash with get_page_data or ` +
+    `evaluate_page_editability and pass the ${CONTENT_HASH_LENGTH}-character value.`
+  );
+}
 
 /** The `content_hash_spec` the plugin returns next to `content_hash` (canonical form v1). */
 export const CONTENT_HASH_SPEC_V1 = Object.freeze({
@@ -330,7 +360,7 @@ export function resolvePluginContentHash(
       message:
         `Plugin content_hash for page ${String(pageId)} has ${hash.length} characters and ${specText}${likelyMd5}; ` +
         `expected sha256, ${CONTENT_HASH_LENGTH} hex characters, canonical form v1. The value is used as returned; ` +
-        `expected_content_hash and operator overrides require the ${CONTENT_HASH_LENGTH}-character form, so update the Elementeer plugin.`,
+        `expected_content_hash and operator overrides accept this value until the plugin is updated; update the Elementeer plugin.`,
     },
   };
 }
@@ -357,7 +387,7 @@ export type OverrideValidationResult =
   | { valid: true; override: OperatorOverride }
   | {
       valid: false;
-      code: 'INVALID_OPERATOR_OVERRIDE' | 'OVERRIDE_HASH_OR_PAGE_MISMATCH';
+      code: 'INVALID_OPERATOR_OVERRIDE' | 'OVERRIDE_HASH_OR_PAGE_MISMATCH' | 'CONTENT_HASH_STALE_FORMAT';
       message: string;
     };
 
@@ -426,6 +456,13 @@ export function validateOperatorOverride(
       valid: false,
       code: 'OVERRIDE_HASH_OR_PAGE_MISMATCH',
       message: `OperatorOverride.pageId (${String(rawOverride.pageId)}) does not match pageId (${String(expectedPageId)}).`,
+    };
+  }
+  if (isLegacyMd5Hash(rawOverride.contentHash) && expectedHash.length !== LEGACY_MD5_HASH_LENGTH) {
+    return {
+      valid: false,
+      code: 'CONTENT_HASH_STALE_FORMAT',
+      message: staleContentHashFormatMessage('OperatorOverride.contentHash', expectedPageId, expectedHash),
     };
   }
   if (rawOverride.contentHash !== expectedHash) {
@@ -1083,6 +1120,7 @@ export function assertNativeWriteAllowed(
       'FALLBACK_OWNER_REQUIRED',
       'INVALID_OPERATOR_OVERRIDE',
       'OVERRIDE_HASH_OR_PAGE_MISMATCH',
+      'CONTENT_HASH_STALE_FORMAT',
     ]);
     const blockingReason = bundle.report.typedReasons.find(
       (r) => r.severity === 'error' && blockingCodes.has(r.code),
@@ -1126,6 +1164,22 @@ export async function assertPublishOrHomepageAllowed(params: {
   const resolved = resolvePluginContentHash(params.pageId, pageData);
   const contentHash = resolved.contentHash;
   const mismatchNote = resolved.mismatch ? ` ${resolved.mismatch.message}` : '';
+
+  // The plugin's declaration decides: a 32-character MD5 is usable only against a plugin
+  // that itself returns that form (no content_hash_spec); against sha256 it is a stale format.
+  const declaredSpec = isPlainObject(pageData?.content_hash_spec)
+    ? (pageData.content_hash_spec as ContentHashSpec)
+    : undefined;
+  if (
+    isLegacyMd5Hash(params.expectedContentHash) &&
+    (declaredSpec?.algorithm === CONTENT_HASH_SPEC_V1.algorithm || contentHash.length !== LEGACY_MD5_HASH_LENGTH)
+  ) {
+    throw new EditabilityGateError(
+      'CONTENT_HASH_STALE_FORMAT',
+      staleContentHashFormatMessage('expected_content_hash', params.pageId, contentHash),
+      { pageId: params.pageId, contentHash, expectedHash: params.expectedContentHash },
+    );
+  }
 
   if (params.expectedContentHash && params.expectedContentHash !== contentHash) {
     throw new EditabilityGateError(
