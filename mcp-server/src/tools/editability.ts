@@ -3,9 +3,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
 import {
   assertPublishOrHomepageAllowed,
+  CONTENT_HASH_LENGTH,
+  CONTENT_HASH_PATTERN,
   defaultEditabilityGateStore,
   EditabilityGateError,
   evaluateAndRecordEditability,
+  resolvePluginContentHash,
+  type ContentHashSpec,
   type EditabilityGateStore,
   type FallbackMetadataEntry,
 } from '../editability-gate.js';
@@ -15,11 +19,20 @@ import {
   NativeDeliveryError,
 } from '../native-delivery-mode.js';
 
-const OperatorOverrideSchema = z.object({
+/**
+ * Page content_hash as the plugin returns it (canonical form v1): SHA-256,
+ * 64 lowercase hex characters.
+ */
+export const ContentHashSchema = z
+  .string()
+  .length(CONTENT_HASH_LENGTH)
+  .regex(CONTENT_HASH_PATTERN, `content_hash must be ${CONTENT_HASH_LENGTH} lowercase hex characters (SHA-256, canonical form v1)`);
+
+export const OperatorOverrideSchema = z.object({
   operator: z.string().min(1),
   reason: z.string().min(1),
   pageId: z.union([z.number().int(), z.string().min(1)]),
-  contentHash: z.string().min(1),
+  contentHash: ContentHashSchema,
   scope: z.string().min(1),
   createdAt: z.string().min(1),
 });
@@ -108,7 +121,7 @@ export function registerEditabilityTools(
   // ------------------------------------------------------------------ //
   server.tool(
     'evaluate_page_editability',
-    'Evaluate a page against Elementeer 2.5 native-elementor editability, deterministic SHA-256 contentHash, and fallback-debt-v1 limits. Records the hash-bound elementeer-editability/v1 report for publish and homepage gates.',
+    "Evaluate a page against Elementeer 2.5 native-elementor editability and fallback-debt-v1 limits. The report's contentHash is the plugin's content_hash (SHA-256, 64 hex, canonical form v1) for live pages, or the same canonical form over caller-supplied elementor_data. Records the hash-bound elementeer-editability/v1 report for publish and homepage gates.",
     {
       site_id: z.string().optional().describe('Site ID from config'),
       page_id: z.number().int().positive().describe('Target page ID'),
@@ -129,7 +142,7 @@ export function registerEditabilityTools(
       page_settings: z
         .record(z.unknown())
         .optional()
-        .describe('Optional page settings object included in deterministic contentHash'),
+        .describe('Optional page settings object, checked for page-level fallbacks (custom_css); not part of contentHash'),
       fallback_metadata: z
         .record(FallbackMetadataEntrySchema)
         .optional()
@@ -154,11 +167,14 @@ export function registerEditabilityTools(
         const client = getClient(site_id);
         let elements = elementor_data;
         let resolvedSettings = page_settings;
+        let pluginHash: ReturnType<typeof resolvePluginContentHash> | undefined;
 
         if (!elements) {
           const pageData = (await client.getPageData({ id: page_id })) as {
             elementor_data?: unknown[];
             page_settings?: Record<string, unknown>;
+            content_hash?: string;
+            content_hash_spec?: ContentHashSpec;
           };
           elements = Array.isArray(pageData.elementor_data)
             ? (pageData.elementor_data as Record<string, unknown>[])
@@ -166,6 +182,8 @@ export function registerEditabilityTools(
           if (!resolvedSettings && pageData.page_settings) {
             resolvedSettings = pageData.page_settings;
           }
+          // D1: the live page's hash is the plugin's; the MCP does not compute a second one.
+          pluginHash = resolvePluginContentHash(page_id, pageData);
         }
 
         const report = evaluateAndRecordEditability(
@@ -173,6 +191,8 @@ export function registerEditabilityTools(
             pageId: page_id,
             elements,
             pageSettings: resolvedSettings,
+            contentHash: pluginHash?.source === 'plugin' ? pluginHash.contentHash : undefined,
+            contentHashMismatch: pluginHash?.mismatch,
             mode,
             environment,
             fallbackMetadata: fallback_metadata as Record<string, FallbackMetadataEntry> | undefined,
@@ -201,15 +221,14 @@ export function registerEditabilityTools(
     {
       site_id: z.string().optional().describe('Site ID from config'),
       page_id: z.number().int().positive().describe('Page ID to publish'),
-      expected_content_hash: z
-        .string()
-        .optional()
-        .describe('Optional expected SHA-256 contentHash from evaluate_page_editability'),
+      expected_content_hash: ContentHashSchema.optional().describe(
+        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters)',
+      ),
     },
     async ({ site_id, page_id, expected_content_hash }) => {
       try {
         const client = getClient(site_id);
-        const { report, contentHash } = await assertPublishOrHomepageAllowed({
+        const { report, contentHash, contentHashMismatch } = await assertPublishOrHomepageAllowed({
           client,
           pageId: page_id,
           store,
@@ -228,6 +247,7 @@ export function registerEditabilityTools(
                   pageId: page_id,
                   status: result.status ?? 'publish',
                   contentHash,
+                  ...(contentHashMismatch ? { contentHashWarning: contentHashMismatch } : {}),
                   publishGateDecision: report.publishGateDecision,
                   evaluatedAt: report.evaluatedAt,
                 },
@@ -256,18 +276,22 @@ export function registerEditabilityTools(
         .int()
         .nonnegative()
         .describe('Page ID to assign as homepage (0 to reset to latest posts)'),
-      expected_content_hash: z
-        .string()
-        .optional()
-        .describe('Optional expected SHA-256 contentHash from evaluate_page_editability'),
+      expected_content_hash: ContentHashSchema.optional().describe(
+        'Optional expected contentHash from evaluate_page_editability or get_page_data (SHA-256, 64 lowercase hex characters)',
+      ),
     },
     async ({ site_id, page_id, expected_content_hash }) => {
       try {
         const client = getClient(site_id);
-        let gateInfo: { contentHash?: string; publishGateDecision?: string; evaluatedAt?: string } = {};
+        let gateInfo: {
+          contentHash?: string;
+          contentHashWarning?: unknown;
+          publishGateDecision?: string;
+          evaluatedAt?: string;
+        } = {};
 
         if (page_id > 0) {
-          const { report, contentHash } = await assertPublishOrHomepageAllowed({
+          const { report, contentHash, contentHashMismatch } = await assertPublishOrHomepageAllowed({
             client,
             pageId: page_id,
             store,
@@ -275,6 +299,7 @@ export function registerEditabilityTools(
           });
           gateInfo = {
             contentHash,
+            ...(contentHashMismatch ? { contentHashWarning: contentHashMismatch } : {}),
             publishGateDecision: report.publishGateDecision,
             evaluatedAt: report.evaluatedAt,
           };

@@ -6,7 +6,7 @@ import type { ElementeerClient, GlobalStylesData, SiteAssessment } from '../clie
 import {
   assertNativeWriteAllowed,
   assertPublishOrHomepageAllowed,
-  computeContentHash,
+  computePageContentHash,
   defaultEditabilityGateStore,
   EditabilityGateError,
   EditabilityGateStore,
@@ -207,19 +207,19 @@ describe('ELM25-MCP-001: Native Delivery Mode', () => {
 });
 
 describe('ELM25-MCP-001: Editability Evaluator & Fallback Debt', () => {
-  it('computes deterministic SHA-256 contentHash invariant to object key order', () => {
+  it('computes the canonical form v1 SHA-256 contentHash invariant to object key order and bound to the page', () => {
     const a = [{ id: 'w1', elType: 'widget', widgetType: 'heading', settings: { title: 'Hi', size: 'xl' } }];
     const b = [{ settings: { size: 'xl', title: 'Hi' }, widgetType: 'heading', elType: 'widget', id: 'w1' }];
-    const hashA = computeContentHash(a, { layout: 'default', bg: '#fff' });
-    const hashB = computeContentHash(b, { bg: '#fff', layout: 'default' });
-    const hashChanged = computeContentHash(
-      [{ id: 'w1', elType: 'widget', widgetType: 'heading', settings: { title: 'Changed', size: 'xl' } }],
-      { layout: 'default', bg: '#fff' },
-    );
+    const hashA = computePageContentHash(7, a);
+    const hashB = computePageContentHash(7, b);
+    const hashChanged = computePageContentHash(7, [
+      { id: 'w1', elType: 'widget', widgetType: 'heading', settings: { title: 'Changed', size: 'xl' } },
+    ]);
 
     expect(hashA).toMatch(/^[0-9a-f]{64}$/);
     expect(hashA).toBe(hashB);
     expect(hashA).not.toBe(hashChanged);
+    expect(computePageContentHash(8, a)).not.toBe(hashA);
   });
 
   it('produces valid elementeer-editability/v1 allow report for native Elementor page', () => {
@@ -318,7 +318,7 @@ describe('ELM25-MCP-001: Editability Evaluator & Fallback Debt', () => {
 
   it('rejects full-page HTML monoliths in native-elementor production mode with FULL_PAGE_HTML_MONOLITH_FORBIDDEN unless audited OperatorOverride matches', () => {
     const elements = makeMonolithHtmlElements();
-    const contentHash = computeContentHash(elements);
+    const contentHash = computePageContentHash(201, elements);
 
     const blockedReport = evaluatePageEditability({
       pageId: 201,
