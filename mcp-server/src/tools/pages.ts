@@ -7,7 +7,7 @@ import { projectElementorData, type ProjectionLevel } from '../projection.js';
 import { resolvePayloadViaResource } from '../page-resource-cache.js';
 import { describeWidgetType } from '../widget-schemas.js';
 import { assertNativeWriteAllowed, EditabilityGateError } from '../editability-gate.js';
-import { formatGateErrorResult } from './editability.js';
+import { formatGateErrorResult, OperatorOverrideSchema } from './editability.js';
 import { DELIVERY_ENVIRONMENTS, DELIVERY_MODES, NativeDeliveryError } from '../native-delivery-mode.js';
 
 export function registerPageTools(
@@ -302,14 +302,9 @@ export function registerPageTools(
                        .describe("Delivery mode (defaults to 'native-elementor')"),
       environment:    z.enum(DELIVERY_ENVIRONMENTS).optional()
                        .describe("Delivery environment (defaults to 'production')"),
-      operator_override: z.object({
-        operator: z.string().min(1),
-        reason: z.string().min(1),
-        pageId: z.union([z.number().int(), z.string().min(1)]),
-        contentHash: z.string().min(1),
-        scope: z.string().min(1),
-        createdAt: z.string().min(1),
-      }).optional().describe('Audited OperatorOverride required for bounded monolith exceptions'),
+      operator_override: OperatorOverrideSchema.optional().describe(
+        'Audited OperatorOverride required for bounded monolith exceptions; contentHash is the 64-character page content_hash (canonical form v1) of the elementor_data being written',
+      ),
     },
     async ({ site_id, id, elementor_data, note, consent, mode, environment, operator_override }) => {
       try {

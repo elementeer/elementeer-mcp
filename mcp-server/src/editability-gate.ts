@@ -33,7 +33,10 @@ export interface EditabilityReason {
 export interface EditabilityReport {
   schemaVersion: 'elementeer-editability/v1';
   pageId: number | string;
-  contentHash: string;
+  /** Page content_hash (SHA-256, 64 hex, plugin canonical form v1). */
+  contentHash: PageContentHash;
+  /** Where contentHash comes from: the plugin's read response, or canonical form v1 over caller-supplied elements. */
+  contentHashSource?: ContentHashSource;
   mode: DeliveryMode;
   nativeWidgetShare: number;
   totalWidgets: number;
@@ -99,7 +102,12 @@ export interface FallbackMetadataEntry {
 export interface EvaluatePageEditabilityInput {
   pageId: number | string;
   elements: unknown[];
+  /** Page-level settings for fallback checks (custom_css). Not part of the content hash. */
   pageSettings?: Record<string, unknown>;
+  /** Page content_hash as returned by the plugin for `elements`; used unchanged (D1). */
+  contentHash?: PageContentHash;
+  /** Named deviation of the plugin's hash from canonical form v1; added to the report as a warning. */
+  contentHashMismatch?: EditabilityReason;
   kitId?: number | string;
   mode?: DeliveryMode | unknown;
   environment?: DeliveryEnvironment | unknown;
@@ -158,8 +166,179 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.join(',')}}`;
 }
 
+// ------------------------------------------------------------------ //
+// Page content_hash: one definition, owned by the plugin (decision D1)
+// ------------------------------------------------------------------ //
+
 /**
- * Compute deterministic SHA-256 contentHash over page elements and optional page settings.
+ * A page content hash in the form the plugin returns since canonical form v1:
+ * SHA-256, 64 lowercase hex characters.
+ */
+export type PageContentHash = string;
+
+export const CONTENT_HASH_TAG = 'elementeer-content-hash-v1';
+export const CONTENT_HASH_LENGTH = 64;
+export const CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+/** The `content_hash_spec` the plugin returns next to `content_hash` (canonical form v1). */
+export const CONTENT_HASH_SPEC_V1 = Object.freeze({
+  algorithm: 'sha256',
+  length: CONTENT_HASH_LENGTH,
+  canonical_form: 'v1',
+} as const);
+
+export interface ContentHashSpec {
+  algorithm?: unknown;
+  length?: unknown;
+  canonical_form?: unknown;
+}
+
+export type ContentHashSource = 'plugin' | 'mcp-canonical-v1';
+
+export interface ResolvedPageContentHash {
+  contentHash: PageContentHash;
+  source: ContentHashSource;
+  /** Set when the plugin's hash does not match canonical form v1 (e.g. a pre-v1 MD5 plugin). */
+  mismatch?: EditabilityReason;
+}
+
+function isCanonicalIndexKey(key: string, index: number): boolean {
+  return key === String(index);
+}
+
+/**
+ * JSON encoding that reproduces the plugin's canonical form v1 byte for byte:
+ * PHP json_encode with JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE over
+ * an array whose associative levels are ksort()ed with SORT_STRING.
+ */
+const LINE_SEPARATOR = String.fromCharCode(0x2028);
+const PARAGRAPH_SEPARATOR = String.fromCharCode(0x2029);
+
+function canonicalPluginJson(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value === 'string') {
+    // PHP escapes U+2028/U+2029 unless JSON_UNESCAPED_LINE_TERMINATORS is set; JSON.stringify does not.
+    return JSON.stringify(value).split(LINE_SEPARATOR).join('\\u2028').split(PARAGRAPH_SEPARATOR).join('\\u2029');
+  }
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalPluginJson(item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const present = Object.keys(obj).filter((k) => obj[k] !== undefined);
+  // PHP decodes JSON objects into arrays: an empty or 0..n-1-keyed object is a list.
+  if (present.every(isCanonicalIndexKey)) {
+    return `[${present.map((k) => canonicalPluginJson(obj[k])).join(',')}]`;
+  }
+  const sorted = [...present].sort((a, b) => Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8')));
+  if (sorted.every(isCanonicalIndexKey)) {
+    return `[${sorted.map((k) => canonicalPluginJson(obj[k])).join(',')}]`;
+  }
+  return `{${sorted.map((k) => `${JSON.stringify(k)}:${canonicalPluginJson(obj[k])}`).join(',')}}`;
+}
+
+/** Bytes the plugin hashes for canonical form v1: tag, post id, canonical JSON of the elements. */
+export function pageContentHashCanonicalForm(pageId: number | string, elements: unknown[]): string {
+  return `${CONTENT_HASH_TAG}\n${String(pageId)}\n${canonicalPluginJson(Array.isArray(elements) ? elements : [])}`;
+}
+
+/**
+ * Canonical form v1 for elements the plugin has not seen yet (caller-supplied
+ * elementor_data before a write). It is the same definition as the plugin's
+ * ElementorDocument::contentHash(); content-hash-contract.test.ts proves both
+ * return the same value for the same page. Pages read from the plugin use the
+ * plugin's value instead (resolvePluginContentHash).
+ */
+export function computePageContentHash(pageId: number | string, elements: unknown[]): PageContentHash {
+  return createHash('sha256').update(pageContentHashCanonicalForm(pageId, elements), 'utf8').digest('hex');
+}
+
+/**
+ * Contract check of a plugin read response against canonical form v1.
+ * Returns the violated aspects (empty when the response conforms).
+ */
+export function contentHashContractViolations(response: {
+  post_id?: unknown;
+  elementor_data?: unknown;
+  content_hash?: unknown;
+  content_hash_spec?: unknown;
+}): Array<'missing' | 'length' | 'algorithm' | 'canonical_form'> {
+  const violations: Array<'missing' | 'length' | 'algorithm' | 'canonical_form'> = [];
+  const hash = response.content_hash;
+  if (typeof hash !== 'string' || hash.length === 0) return ['missing'];
+  if (hash.length !== CONTENT_HASH_LENGTH) violations.push('length');
+  const spec = isPlainObject(response.content_hash_spec) ? (response.content_hash_spec as ContentHashSpec) : undefined;
+  if (spec?.algorithm !== CONTENT_HASH_SPEC_V1.algorithm || spec?.length !== CONTENT_HASH_SPEC_V1.length) {
+    violations.push('algorithm');
+  }
+  const pageId = response.post_id;
+  const elements = Array.isArray(response.elementor_data) ? response.elementor_data : [];
+  if (
+    spec?.canonical_form !== CONTENT_HASH_SPEC_V1.canonical_form ||
+    (typeof pageId !== 'number' && typeof pageId !== 'string') ||
+    computePageContentHash(pageId, elements) !== hash
+  ) {
+    violations.push('canonical_form');
+  }
+  return violations;
+}
+
+/**
+ * Take the page content hash from the plugin's read response (D1: the MCP
+ * computes no second one). A response that does not carry the v1 form, such as
+ * an older plugin with a 32-character MD5 and no content_hash_spec, is passed
+ * through unchanged and the deviation is named, not thrown. Only when the
+ * plugin returns no hash at all does the MCP fall back to canonical form v1.
+ */
+export function resolvePluginContentHash(
+  pageId: number | string,
+  pageData: { elementor_data?: unknown; content_hash?: unknown; content_hash_spec?: unknown } | undefined,
+): ResolvedPageContentHash {
+  const elements = Array.isArray(pageData?.elementor_data) ? pageData.elementor_data : [];
+  const hash = pageData?.content_hash;
+  if (typeof hash !== 'string' || hash.length === 0) {
+    return {
+      contentHash: computePageContentHash(pageId, elements),
+      source: 'mcp-canonical-v1',
+      mismatch: {
+        code: 'CONTENT_HASH_CONTRACT_MISMATCH',
+        severity: 'warning',
+        message:
+          `Plugin returned no content_hash for page ${String(pageId)}; the MCP used canonical form v1 ` +
+          `(sha256, ${CONTENT_HASH_LENGTH} hex). Update the Elementeer plugin to a version that returns content_hash_spec v1.`,
+      },
+    };
+  }
+
+  const spec = isPlainObject(pageData?.content_hash_spec) ? (pageData.content_hash_spec as ContentHashSpec) : undefined;
+  const specOk =
+    spec?.algorithm === CONTENT_HASH_SPEC_V1.algorithm &&
+    spec?.length === CONTENT_HASH_SPEC_V1.length &&
+    spec?.canonical_form === CONTENT_HASH_SPEC_V1.canonical_form;
+  if (specOk && CONTENT_HASH_PATTERN.test(hash)) {
+    return { contentHash: hash, source: 'plugin' };
+  }
+
+  const specText = spec ? `content_hash_spec ${JSON.stringify(spec)}` : 'no content_hash_spec';
+  const likelyMd5 = !spec && /^[0-9a-f]{32}$/.test(hash) ? ' (looks like the pre-v1 MD5 hash)' : '';
+  return {
+    contentHash: hash,
+    source: 'plugin',
+    mismatch: {
+      code: 'CONTENT_HASH_CONTRACT_MISMATCH',
+      severity: 'warning',
+      message:
+        `Plugin content_hash for page ${String(pageId)} has ${hash.length} characters and ${specText}${likelyMd5}; ` +
+        `expected sha256, ${CONTENT_HASH_LENGTH} hex characters, canonical form v1. The value is used as returned; ` +
+        `expected_content_hash and operator overrides require the ${CONTENT_HASH_LENGTH}-character form, so update the Elementeer plugin.`,
+    },
+  };
+}
+
+/**
+ * @deprecated Not the page content_hash. Legacy SHA-256 over elements and
+ * settings without the page id, kept only for library composition manifests.
+ * The editability gate uses resolvePluginContentHash / computePageContentHash.
  */
 export function computeContentHash(
   elements: unknown[],
@@ -386,7 +565,10 @@ export function evaluateNativeDeliveryAndEditability(
   };
 
   const elements = Array.isArray(input.elements) ? input.elements : [];
-  const contentHash = computeContentHash(elements, input.pageSettings);
+  const contentHashSource: ContentHashSource =
+    typeof input.contentHash === 'string' && input.contentHash.length > 0 ? 'plugin' : 'mcp-canonical-v1';
+  const contentHash: PageContentHash =
+    contentHashSource === 'plugin' ? (input.contentHash as string) : computePageContentHash(input.pageId, elements);
   const evaluatedAt = input.evaluatedAt ?? new Date().toISOString();
 
   let nativeWidgets = 0;
@@ -583,6 +765,9 @@ export function evaluateNativeDeliveryAndEditability(
       : detectedGlobalTokensBound;
 
   const typedReasons: EditabilityReason[] = [];
+  if (input.contentHashMismatch) {
+    typedReasons.push({ ...input.contentHashMismatch });
+  }
   let validOverride: OperatorOverride | undefined;
 
   if (input.override !== undefined) {
@@ -725,6 +910,7 @@ export function evaluateNativeDeliveryAndEditability(
     schemaVersion: 'elementeer-editability/v1',
     pageId: input.pageId,
     contentHash,
+    contentHashSource,
     mode,
     nativeWidgetShare,
     totalWidgets,
@@ -923,6 +1109,8 @@ export interface PageDataReader {
     post_id?: number;
     elementor_data?: unknown[];
     page_settings?: Record<string, unknown>;
+    content_hash?: string;
+    content_hash_spec?: ContentHashSpec;
   }>;
 }
 
@@ -930,32 +1118,46 @@ export async function assertPublishOrHomepageAllowed(params: {
   client: PageDataReader;
   pageId: number;
   store?: EditabilityGateStore;
-  expectedContentHash?: string;
+  expectedContentHash?: PageContentHash;
   nowMs?: number;
-}): Promise<{ report: EditabilityReport; contentHash: string }> {
+}): Promise<{ report: EditabilityReport; contentHash: PageContentHash; contentHashMismatch?: EditabilityReason }> {
   const store = params.store ?? defaultEditabilityGateStore;
   const pageData = await params.client.getPageData({ id: params.pageId });
-  const elements = Array.isArray(pageData?.elementor_data) ? pageData.elementor_data : [];
-  const settings = isPlainObject(pageData?.page_settings) ? pageData.page_settings : undefined;
-  const contentHash = computeContentHash(elements, settings);
+  const resolved = resolvePluginContentHash(params.pageId, pageData);
+  const contentHash = resolved.contentHash;
+  const mismatchNote = resolved.mismatch ? ` ${resolved.mismatch.message}` : '';
 
   if (params.expectedContentHash && params.expectedContentHash !== contentHash) {
     throw new EditabilityGateError(
       'EDITABILITY_GATE_STALE_HASH',
-      `Caller expected contentHash '${params.expectedContentHash}' for page ${params.pageId}, but current live page contentHash is '${contentHash}'.`,
+      `Caller expected contentHash '${params.expectedContentHash}' for page ${params.pageId}, but current live page contentHash is '${contentHash}'.${mismatchNote}`,
       {
         pageId: params.pageId,
         contentHash,
         expectedHash: params.expectedContentHash,
+        reasons: resolved.mismatch ? [resolved.mismatch] : undefined,
       },
     );
   }
 
-  const report = store.assertAllowed({
-    pageId: params.pageId,
-    contentHash,
-    nowMs: params.nowMs,
-  });
+  let report: EditabilityReport;
+  try {
+    report = store.assertAllowed({
+      pageId: params.pageId,
+      contentHash,
+      nowMs: params.nowMs,
+    });
+  } catch (err) {
+    if (resolved.mismatch && err instanceof EditabilityGateError && err.code === 'EDITABILITY_GATE_STALE_HASH') {
+      throw new EditabilityGateError(err.code, `${err.message.replace(/^\[[A-Z_]+\] /, '')}${mismatchNote}`, {
+        ...err.details,
+        reasons: [...(err.details?.reasons ?? []), resolved.mismatch],
+      });
+    }
+    throw err;
+  }
 
-  return { report, contentHash };
+  return resolved.mismatch
+    ? { report, contentHash, contentHashMismatch: resolved.mismatch }
+    : { report, contentHash };
 }
