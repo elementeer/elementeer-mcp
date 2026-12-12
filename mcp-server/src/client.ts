@@ -150,6 +150,29 @@ export class ElementeerApiError extends Error {
   }
 }
 
+const HTML_BODY_RE = /^\s*(<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>])/i;
+
+/** True when a response body is an HTML page (e.g. the WordPress critical-error screen). */
+function isHtmlBody(data: unknown, headers?: unknown): boolean {
+  if (typeof data !== 'string') return false;
+  if (HTML_BODY_RE.test(data)) return true;
+  const h = headers as { get?: (n: string) => unknown; [k: string]: unknown } | undefined;
+  const ct = String((typeof h?.get === 'function' ? h.get('content-type') : h?.['content-type']) ?? '');
+  return /text\/html/i.test(ct) && /<\/?[a-z][^>]*>/i.test(data);
+}
+
+/** Tool error for an HTML body; never carries the HTML itself. */
+function htmlErrorFor(status: number, url?: string): ElementeerApiError {
+  const where = url ? ` for ${url}` : '';
+  return new ElementeerApiError(
+    'plugin_html_error' as ElementeerErrorCode,
+    `WordPress returned an HTML page instead of JSON${where} (HTTP ${status}). ` +
+      'This is typically a PHP fatal error (critical error screen) inside the plugin or a third-party plugin. ' +
+      'Hint: check the PHP error log or wp-content/debug.log (read_error_log), or deactivate recently changed plugins and retry.',
+    status,
+  );
+}
+
 export interface CreateTemplateInput {
   title: string;
   type: ElementeerTemplate['type'];
@@ -595,7 +618,12 @@ export class ElementeerClient {
 
     // Response interceptor — normalize errors
     this.http.interceptors.response.use(
-      (res) => res,
+      (res) => {
+        if (isHtmlBody(res.data, res.headers)) {
+          throw htmlErrorFor(res.status, res.config?.url);
+        }
+        return res;
+      },
       (err: AxiosError<unknown>) => {
         throw this.handleError(err);
       },
@@ -730,7 +758,28 @@ export class ElementeerClient {
     }
 
     const { status } = err.response;
+    if (isHtmlBody(err.response.data, err.response.headers)) {
+      return htmlErrorFor(status, err.config?.url);
+    }
     const data = err.response.data as ElementeerError | undefined;
+
+    // Structured plugin envelope (C257-011): WP_Error { code, message, data: { status, route, exception_class } }.
+    // Older plugins do not send it and fall through to the existing handling below.
+    const envelope = err.response.data as
+      | { code?: unknown; message?: unknown; data?: { exception_class?: unknown; route?: unknown } }
+      | undefined;
+    if (
+      envelope && typeof envelope === 'object' &&
+      envelope.code === 'elementeer_exception' &&
+      typeof envelope.data?.exception_class === 'string'
+    ) {
+      const route = typeof envelope.data.route === 'string' ? ` on ${envelope.data.route}` : '';
+      return new ElementeerApiError(
+        'elementeer_exception' as ElementeerErrorCode,
+        `Plugin exception [elementeer_exception] ${envelope.data.exception_class}: ${String(envelope.message ?? '')} (HTTP ${status}${route})`,
+        status,
+      );
+    }
     const code = data?.code as string | undefined;
 
     // Critical distinction: scope errors must NOT surface as "invalid key"
