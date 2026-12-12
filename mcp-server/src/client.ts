@@ -167,6 +167,17 @@ function isHtmlBody(data: unknown, headers?: unknown): boolean {
   return /text\/html/i.test(ct) && /<\/?[a-z][^>]*>/i.test(data);
 }
 
+/**
+ * True for a JSON 5xx body that WordPress built from a fatal error (recovery-mode handler):
+ * code internal_server_error, or a message containing HTML tags.
+ */
+function isJsonHtmlError(status: number, data: unknown): boolean {
+  if (status < 500 || !data || typeof data !== 'object') return false;
+  const d = data as { code?: unknown; message?: unknown };
+  if (d.code === 'internal_server_error') return true;
+  return typeof d.message === 'string' && /<\/?[a-z][^>]*>/i.test(d.message);
+}
+
 /** Tool error for an HTML body; never carries the HTML itself. */
 function htmlErrorFor(status: number, url?: string): ElementeerApiError {
   const where = url ? ` for ${url}` : '';
@@ -766,7 +777,7 @@ export class ElementeerClient {
     }
 
     const { status } = err.response;
-    if (isHtmlBody(err.response.data, err.response.headers)) {
+    if (isHtmlBody(err.response.data, err.response.headers) || isJsonHtmlError(status, err.response.data)) {
       return htmlErrorFor(status, err.config?.url);
     }
     const data = err.response.data as ElementeerError | undefined;

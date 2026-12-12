@@ -245,6 +245,7 @@ export function registerThePlusAddonsAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run The Plus Addons wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

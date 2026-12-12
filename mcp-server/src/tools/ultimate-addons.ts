@@ -182,6 +182,7 @@ export function registerUltimateAddonsAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run UAE wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

@@ -245,6 +245,7 @@ export function registerHappyAddonsAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run Happy Addons wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

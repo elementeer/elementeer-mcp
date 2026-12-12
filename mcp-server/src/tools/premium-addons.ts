@@ -245,6 +245,7 @@ export function registerPremiumAddonsAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run Premium Addons wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

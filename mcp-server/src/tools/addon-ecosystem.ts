@@ -384,6 +384,7 @@ export function registerAddonEcosystemTools(
             type: 'text',
             text: `# Error\n\nFailed to run add‑on ecosystem wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

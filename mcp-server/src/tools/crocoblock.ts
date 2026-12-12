@@ -270,6 +270,7 @@ export function registerCrocoblockAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run Crocoblock wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },
