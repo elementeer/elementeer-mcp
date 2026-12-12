@@ -1,7 +1,7 @@
-// @ts-nocheck
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
+import { parseAddonsResponse } from '../addons-parser.js';
 
 export function registerAddonTools(
   server: McpServer,
@@ -18,7 +18,15 @@ export function registerAddonTools(
     },
     async ({ site_id }) => {
       const client = getClient(site_id);
-      const addons = await client.listActiveAddons();
+      let addons;
+      try {
+        addons = parseAddonsResponse(await client.listActiveAddons());
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
+        };
+      }
 
       if (addons.length === 0) {
         return {
