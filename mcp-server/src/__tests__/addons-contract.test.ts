@@ -5,6 +5,7 @@ import { registerAddonTools } from '../tools/addons.js';
 import { registerAddonEcosystemTools } from '../tools/addon-ecosystem.js';
 import { registerUltimateAddonsFreeTools } from '../tools/ultimate-addons.js';
 import type { ElementeerClient } from '../client.js';
+import { parseAddonsResponse, parseAddonsDetailedResponse } from '../addons-parser.js';
 
 // Recorded from the real plugin (see _provenance in the fixture).
 const fixture = JSON.parse(
@@ -46,10 +47,11 @@ function collect(register: (s: never, g: never) => void, client: unknown): Map<s
 }
 
 function clientReturning(list: unknown, detailed: unknown): ElementeerClient {
-  // The client hands the plugin body through unchanged (client.ts: res.data).
+  // The client normalizes the plugin body once (client.ts listActiveAddons*);
+  // addons-client-normalize.test.ts covers that path through ElementeerClient.
   return {
-    listActiveAddons: async () => list,
-    listActiveAddonsDetailed: async () => detailed,
+    listActiveAddons: async () => parseAddonsResponse(list),
+    listActiveAddonsDetailed: async () => parseAddonsDetailedResponse(detailed),
   } as unknown as ElementeerClient;
 }
 
@@ -105,9 +107,7 @@ describe('addon tools against the recorded plugin response', () => {
     expect(census.content[0].text).toContain('Ultimate Addons for Elementor');
   });
 
-  // HOLD: detect_uae lives in tools/ultimate-addons.ts and reads client.listActiveAddons(),
-  // both outside this lane's write scope. Remove `.fails` once the client or that file parses the contract.
-  it.fails('detect_uae returns a result, not a TypeError', async () => {
+  it('detect_uae returns a result, not a TypeError', async () => {
     const tools = collect(registerUltimateAddonsFreeTools as never, real);
     const r = await tools.get('detect_uae')!({});
     expect(r.content[0].text).not.toMatch(/not a function/);

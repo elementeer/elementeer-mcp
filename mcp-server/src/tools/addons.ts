@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
-import { parseAddonsResponse } from '../addons-parser.js';
 
 export function registerAddonTools(
   server: McpServer,
@@ -20,7 +19,7 @@ export function registerAddonTools(
       const client = getClient(site_id);
       let addons;
       try {
-        addons = parseAddonsResponse(await client.listActiveAddons());
+        addons = await client.listActiveAddons();
       } catch (error) {
         return {
           isError: true,

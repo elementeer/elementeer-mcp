@@ -1,6 +1,12 @@
 // @ts-nocheck
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any */
 import axios, { AxiosInstance, AxiosError } from 'axios';
+import {
+  parseAddonsResponse,
+  parseAddonsDetailedResponse,
+  type NormalizedAddon,
+  type NormalizedAddonDetailed,
+} from './addons-parser.js';
 import type {
   ElementeerTemplate,
   ElementeerTemplateList,
@@ -283,7 +289,7 @@ export interface TranslationCoverageAnalysis {
     post_language: string;
     translations: Array<{
       language: string;
-      status: 'translated' | 'missing' | 'outdated';
+      status: 'translated' | 'missing' | 'outdated' | 'unknown';
       post_id?: number;
       post_title?: string;
       last_modified?: string;
@@ -294,6 +300,8 @@ export interface TranslationCoverageAnalysis {
     total_translated: number;
     total_missing: number;
     total_outdated: number;
+    /** Sent by plugin 2.5.7+ only; older plugins omit it. */
+    total_unknown?: number;
     coverage_percent: number;
   };
 }
@@ -1001,24 +1009,20 @@ export class ElementeerClient {
     return res.data;
   }
 
-  async listActiveAddons(): Promise<Array<{active: boolean, version: string|null, tier: string|null, plugin_name: string, plugin_slug: string}>> {
+  /**
+   * GET /addons, normalized once here. The plugin sends `{ addons, total }`
+   * (includes/Api/Addons.php); a body that does not match throws an
+   * AddonContractError naming the failing field and the keys received.
+   */
+  async listActiveAddons(): Promise<NormalizedAddon[]> {
     const res = await this.http.get('/addons');
-    return res.data;
+    return parseAddonsResponse(res.data);
   }
 
-  async listActiveAddonsDetailed(): Promise<Array<{
-    active: boolean;
-    version: string | null;
-    tier: string | null;
-    plugin_name: string;
-    plugin_slug: string;
-    widgets: Array<{ id: string; title: string; active: boolean }>;
-    post_types: Array<{ slug: string; label: string }>;
-    capabilities: string[];
-    elementor_widget_types: string[];
-  }>> {
+  /** GET /addons/detailed, normalized once here; see listActiveAddons. */
+  async listActiveAddonsDetailed(): Promise<NormalizedAddonDetailed[]> {
     const res = await this.http.get('/addons/detailed');
-    return res.data;
+    return parseAddonsDetailedResponse(res.data);
   }
 
   // ------------------------------------------------------------------ //
