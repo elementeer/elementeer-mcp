@@ -3,6 +3,7 @@ import {
   assertNativeWriteAllowed,
   canonicalJson,
   computeContentHash,
+  computePageContentHash,
 } from './editability-gate.js';
 import type { DeliveryEnvironment, DeliveryMode } from './native-delivery-mode.js';
 import {
@@ -183,6 +184,11 @@ export interface GranularPatchOperation {
   settingsPatch: Record<string, unknown>;
   expectedPageContentHash: string;
   dryRun?: boolean;
+}
+
+export interface GranularPatchCurrentHash {
+  /** The page content_hash the plugin returned for `elements` (resolvePluginContentHash). */
+  contentHash: string;
 }
 
 export interface GranularPatchResult {
@@ -764,7 +770,8 @@ export async function composeLibraryPage(
     await client.updatePageData(input.pageId, composedElements);
   }
 
-  const pageContentHash = computeContentHash(composedElements);
+  // The page content_hash the plugin will return for this page (canonical form v1, D1).
+  const pageContentHash = computePageContentHash(input.pageId, composedElements);
   const manifest: CompositionManifest = {
     schemaVersion: 'elementeer-composition-manifest/v1',
     pageId: input.pageId,
@@ -871,9 +878,16 @@ export async function applyGranularPatch(params: {
   patch: GranularPatchOperation;
   client?: LibraryComposerClient;
   installedPlugins?: InstalledPluginsInventory;
+  /**
+   * The plugin's content_hash for `elements`. The plugin's write guard compares
+   * against exactly this value, so callers that read the page from the plugin
+   * pass it here. Without it the MCP uses canonical form v1 for `elements`.
+   */
+  currentPageContentHash?: GranularPatchCurrentHash;
 }): Promise<GranularPatchResult> {
   const { pageId, elements, manifest, patch, client, installedPlugins } = params;
-  const previousPageContentHash = computeContentHash(elements);
+  const previousPageContentHash =
+    params.currentPageContentHash?.contentHash ?? computePageContentHash(pageId, elements);
 
   if (patch.expectedPageContentHash !== previousPageContentHash) {
     throw new LibraryComposerError(
@@ -921,15 +935,21 @@ export async function applyGranularPatch(params: {
     );
   }
 
+  let pluginNewHash: string | undefined;
   if (!patch.dryRun && client?.patchWidget && typeof pageId === 'number') {
-    await client.patchWidget(pageId, patch.targetElementId, {
+    const written = await client.patchWidget(pageId, patch.targetElementId, {
       settings: patch.settingsPatch,
       content_hash: previousPageContentHash,
       dry_run: false,
     });
+    if (typeof written?.new_hash === 'string' && written.new_hash.length > 0) {
+      pluginNewHash = written.new_hash;
+    }
   }
 
-  const pageContentHash = computeContentHash(nextNodes);
+  // After a write the plugin's new_hash is authoritative (an older plugin returns
+  // its MD5 form, which its next write guard expects); otherwise canonical form v1.
+  const pageContentHash = pluginNewHash ?? computePageContentHash(pageId, nextNodes);
 
   // Refresh manifest hash and token dependencies while preserving all templateIds, slots, and elementIds
   const nextTopDepsColors = new Set<string>();
