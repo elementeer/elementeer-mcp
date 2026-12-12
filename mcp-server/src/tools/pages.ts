@@ -312,7 +312,7 @@ export function registerPageTools(
       environment:    z.enum(DELIVERY_ENVIRONMENTS).optional()
                        .describe("Delivery environment (defaults to 'production')"),
       operator_override: OperatorOverrideSchema.optional().describe(
-        'Audited OperatorOverride required for bounded monolith exceptions; contentHash is the 64-character page content_hash (canonical form v1) of the elementor_data being written',
+        'Audited OperatorOverride required for bounded monolith exceptions; contentHash is the 64-character page content_hash (canonical form v1) of the elementor_data being written; a 32-character pre-v1 MD5 value is refused with CONTENT_HASH_STALE_FORMAT',
       ),
     },
     async ({ site_id, id, elementor_data, note, consent, mode, environment, operator_override }) => {

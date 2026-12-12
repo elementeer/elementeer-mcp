@@ -135,9 +135,9 @@ describe('C257-024: plugin content_hash contract (canonical form v1)', () => {
     expect(resolved.mismatch?.message).toMatch(/MD5/);
   });
 
-  it('the 64-character schema accepts the plugin hash and rejects the MD5 form', () => {
+  it('the schema accepts the plugin hash and (since C257-045) the MD5 form; the plugin decides at use time', () => {
     expect(ContentHashSchema.safeParse(PLUGIN_READ_SAMPLE.content_hash).success).toBe(true);
-    expect(ContentHashSchema.safeParse(PLUGIN_READ_LEGACY_MD5.content_hash).success).toBe(false);
+    expect(ContentHashSchema.safeParse(PLUGIN_READ_LEGACY_MD5.content_hash).success).toBe(true);
     expect(ContentHashSchema.safeParse(PLUGIN_READ_SAMPLE.content_hash.toUpperCase()).success).toBe(false);
   });
 });
