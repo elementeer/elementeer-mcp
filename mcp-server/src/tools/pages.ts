@@ -10,6 +10,15 @@ import { assertNativeWriteAllowed, EditabilityGateError } from '../editability-g
 import { formatGateErrorResult } from './editability.js';
 import { DELIVERY_ENVIRONMENTS, DELIVERY_MODES, NativeDeliveryError } from '../native-delivery-mode.js';
 
+/**
+ * Project the plugin's `post_status` as `publicationStatus`. Plugins that do not
+ * return the field yield 'unknown' (never an error), so older plugins keep working.
+ */
+export function publicationStatusOf(result: unknown): string {
+  const raw = (result as { post_status?: unknown } | null | undefined)?.post_status;
+  return typeof raw === 'string' && raw.trim() !== '' ? raw : 'unknown';
+}
+
 export function registerPageTools(
   server: McpServer,
   getClient: (siteId?: string) => ElementeerClient,
@@ -64,7 +73,7 @@ export function registerPageTools(
             projection,
             { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash },
           );
-          const plaintext = JSON.stringify(projected, null, 2);
+          const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
           const resource = resolvePayloadViaResource(projected, plaintext, projection, {
             pageId: result.post_id ?? id,
             post_title: result.post_title,
@@ -73,7 +82,7 @@ export function registerPageTools(
             return {
               content: [{
                 type: 'text',
-                text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+                text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
               }],
             };
           }
@@ -85,7 +94,7 @@ export function registerPageTools(
         return {
           content: [{
             type: 'text',
-            text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\n\n${rows.join('\n')}\n\nUse extract="section" with index=N to get a specific section.`,
+            text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\npublicationStatus: ${publicationStatusOf(result)}\n\n${rows.join('\n')}\n\nUse extract="section" with index=N to get a specific section.`,
           }],
         };
       }
@@ -98,7 +107,7 @@ export function registerPageTools(
             projection,
             { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash },
           );
-          const plaintext = JSON.stringify(projected, null, 2);
+          const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
           const resource = resolvePayloadViaResource(projected, plaintext, projection, {
             pageId: result.post_id ?? id,
             post_title: result.post_title,
@@ -107,7 +116,7 @@ export function registerPageTools(
             return {
               content: [{
                 type: 'text',
-                text: `Section [${result.index}] from "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+                text: `Section [${result.index}] from "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
               }],
             };
           }
@@ -116,7 +125,7 @@ export function registerPageTools(
         return {
           content: [{
             type: 'text',
-            text: `Section [${result.index}] from "${result.post_title}":\n\n${JSON.stringify(result.element, null, 2)}`,
+            text: `Section [${result.index}] from "${result.post_title}":\npublicationStatus: ${publicationStatusOf(result)}\n\n${JSON.stringify(result.element, null, 2)}`,
           }],
         };
       }
@@ -130,7 +139,7 @@ export function registerPageTools(
           projection,
           { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash },
         );
-        const plaintext = JSON.stringify(projected, null, 2);
+        const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
         const resource = resolvePayloadViaResource(projected, plaintext, projection, {
           pageId: result.post_id ?? id,
           post_title: result.post_title,
@@ -139,7 +148,7 @@ export function registerPageTools(
           return {
             content: [{
               type: 'text',
-              text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+              text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
             }],
           };
         }
@@ -151,7 +160,7 @@ export function registerPageTools(
       return {
         content: [{
           type: 'text',
-          text: `Page: "${result.post_title}" (${result.element_count} top-level elements)${result.content_hash ? `\ncontent_hash: ${result.content_hash}` : ''}\n\n${JSON.stringify(rawData, null, 2)}`,
+          text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\npublicationStatus: ${publicationStatusOf(result)}${result.content_hash ? `\ncontent_hash: ${result.content_hash}` : ''}\n\n${JSON.stringify(rawData, null, 2)}`,
         }],
       };
     },
