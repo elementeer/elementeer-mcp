@@ -110,6 +110,7 @@ export function registerModuleWizard(
             type: 'text',
             text: `❌ Error running wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

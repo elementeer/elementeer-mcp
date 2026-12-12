@@ -245,6 +245,7 @@ export function registerPowerPackAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run PowerPack wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },
