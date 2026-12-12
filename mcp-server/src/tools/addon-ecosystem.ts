@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
-import { parseAddonsDetailedResponse } from '../addons-parser.js';
 
 type AddonDetailed = {
   active: boolean;
@@ -111,7 +110,7 @@ export function registerAddonEcosystemTools(
     async ({ site_id }) => {
       try {
         const client = getClient(site_id);
-        const detailed = parseAddonsDetailedResponse(await client.listActiveAddonsDetailed());
+        const detailed = await client.listActiveAddonsDetailed();
         const activeAddons = detailed.filter(addon => addon.active);
 
         if (activeAddons.length === 0) {
@@ -230,7 +229,7 @@ export function registerAddonEcosystemTools(
     async ({ site_id, limit }) => {
       try {
         const client = getClient(site_id);
-        const detailed = parseAddonsDetailedResponse(await client.listActiveAddonsDetailed());
+        const detailed = await client.listActiveAddonsDetailed();
         const activeAddons = detailed.filter(addon => addon.active);
 
         if (activeAddons.length === 0) {
@@ -297,7 +296,7 @@ export function registerAddonEcosystemTools(
     async ({ site_id }) => {
       try {
         const client = getClient(site_id);
-        const detailed = parseAddonsDetailedResponse(await client.listActiveAddonsDetailed());
+        const detailed = await client.listActiveAddonsDetailed();
         const activeAddons = detailed.filter(addon => addon.active);
 
         const lines = [
