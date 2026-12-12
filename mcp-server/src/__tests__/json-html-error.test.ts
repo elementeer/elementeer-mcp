@@ -59,8 +59,8 @@ describe('JSON 5xx bodies that carry a WordPress critical error', () => {
     expect(err.message).not.toContain('critical error on this website');
   });
 
-  it('maps code internal_server_error with a plain message', () => {
-    const err = client.handleError(axiosError(502, { code: 'internal_server_error', message: 'boom' }));
+  it('maps internal_server_error with an HTML message (502)', () => {
+    const err = client.handleError(axiosError(502, { code: 'internal_server_error', message: '<p>boom</p>' }));
     expect(err.code).toBe('plugin_html_error');
     expect(err.status).toBe(502);
   });
@@ -68,6 +68,35 @@ describe('JSON 5xx bodies that carry a WordPress critical error', () => {
   it('maps any 5xx JSON message that contains HTML tags', () => {
     const err = client.handleError(axiosError(503, { code: 'something_else', message: '<p>oops</p>' }));
     expect(err.code).toBe('plugin_html_error');
+  });
+
+  it('keeps the structured elementeer_exception envelope when the message contains generics', () => {
+    const err = client.handleError(
+      axiosError(500, {
+        code: 'elementeer_exception',
+        message: 'TypeError: expected Array<string>, got <p>x</p>',
+        data: { status: 500, route: '/elementeer/v1/x', exception_class: 'TypeError' },
+      }),
+    );
+    expect(err.code).toBe('elementeer_exception');
+    expect(err.message).toContain('TypeError');
+    expect(err.message).toContain('Array<string>');
+  });
+
+  it('does not treat generics or angle-bracket prose as HTML', () => {
+    const a = client.handleError(axiosError(500, { code: 'x_error', message: 'bad Array<string> value' }));
+    const b = client.handleError(axiosError(500, { code: 'x_error', message: 'range <min and max> invalid' }));
+    expect(a.code).not.toBe('plugin_html_error');
+    expect(a.message).toBe('bad Array<string> value');
+    expect(b.code).not.toBe('plugin_html_error');
+  });
+
+  it('keeps the plugin message for internal_server_error without markup; with markup it stays plugin_html_error', () => {
+    const plain = client.handleError(axiosError(500, { code: 'internal_server_error', message: 'Database down' }));
+    expect(plain.code).not.toBe('plugin_html_error');
+    expect(plain.message).toContain('Database down');
+    const html = client.handleError(axiosError(500, { code: 'internal_server_error', message: '<p>boom</p>' }));
+    expect(html.code).toBe('plugin_html_error');
   });
 
   it('leaves plain JSON 5xx errors and 4xx HTML-looking messages alone', () => {

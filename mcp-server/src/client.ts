@@ -167,15 +167,18 @@ function isHtmlBody(data: unknown, headers?: unknown): boolean {
   return /text\/html/i.test(ct) && /<\/?[a-z][^>]*>/i.test(data);
 }
 
+const HTML_MARKUP_RE =
+  /<\/?(?:p|html|head|body|div|br|a|span|h[1-6]|ul|ol|li|table|tr|td|th|strong|em|b|i|pre|code)(?:\s[^>]*)?\/?>/i;
+
 /**
- * True for a JSON 5xx body that WordPress built from a fatal error (recovery-mode handler):
- * code internal_server_error, or a message containing HTML tags.
+ * True for a JSON 5xx body whose message carries common HTML markup, as WordPress
+ * builds it from a fatal error (recovery-mode handler). Generics such as
+ * "Array<string>" or "<min and max>" are not markup.
  */
 function isJsonHtmlError(status: number, data: unknown): boolean {
   if (status < 500 || !data || typeof data !== 'object') return false;
-  const d = data as { code?: unknown; message?: unknown };
-  if (d.code === 'internal_server_error') return true;
-  return typeof d.message === 'string' && /<\/?[a-z][^>]*>/i.test(d.message);
+  const message = (data as { message?: unknown }).message;
+  return typeof message === 'string' && HTML_MARKUP_RE.test(message);
 }
 
 /** Tool error for an HTML body; never carries the HTML itself. */
@@ -777,7 +780,11 @@ export class ElementeerClient {
     }
 
     const { status } = err.response;
-    if (isHtmlBody(err.response.data, err.response.headers) || isJsonHtmlError(status, err.response.data)) {
+    const body = err.response.data as { code?: unknown; data?: { exception_class?: unknown } } | undefined;
+    const isEnvelope =
+      !!body && typeof body === 'object' &&
+      body.code === 'elementeer_exception' && typeof body.data?.exception_class === 'string';
+    if (isHtmlBody(err.response.data, err.response.headers) || (!isEnvelope && isJsonHtmlError(status, err.response.data))) {
       return htmlErrorFor(status, err.config?.url);
     }
     const data = err.response.data as ElementeerError | undefined;
