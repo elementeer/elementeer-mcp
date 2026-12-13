@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
 import {
-  computeContentHash,
   EditabilityGateError,
+  resolvePluginContentHash,
 } from '../editability-gate.js';
 import {
   applyGranularPatch,
@@ -193,7 +193,7 @@ export function registerLibraryCompositionTools(
       page_id: z.number().int().positive().describe('Target page ID'),
       target_element_id: z.string().min(1).describe('Element ID to patch'),
       settings_patch: z.record(z.unknown()).describe('Partial settings object to merge into target element'),
-      expected_page_content_hash: z.string().min(1).describe('Current pageContentHash before patch'),
+      expected_page_content_hash: z.string().min(1).describe('Current page content_hash before patch, as returned by get_page_data / evaluate_page_editability or by the previous patch'),
       dry_run: z.boolean().optional().default(false),
       installed_plugins: InstalledPluginsSchema.optional(),
       manifest: z.record(z.unknown()).optional().describe('Optional CompositionManifest to update'),
@@ -212,15 +212,19 @@ export function registerLibraryCompositionTools(
         const client = getClient(site_id);
         const pageData = (await client.getPageData({ id: page_id })) as {
           elementor_data?: unknown[];
+          content_hash?: unknown;
+          content_hash_spec?: unknown;
         };
         const elements = (Array.isArray(pageData.elementor_data)
           ? pageData.elementor_data
           : []) as ElementorElementNode[];
+        // The plugin's write guard compares against its own content_hash (D1).
+        const currentHash = resolvePluginContentHash(page_id, pageData);
 
         const fallbackManifest: CompositionManifest = (manifest as unknown as CompositionManifest) ?? {
           schemaVersion: 'elementeer-composition-manifest/v1',
           pageId: page_id,
-          pageContentHash: computeContentHash(elements),
+          pageContentHash: currentHash.contentHash,
           kitId: 1,
           components: [
             {
@@ -267,6 +271,7 @@ export function registerLibraryCompositionTools(
           },
           client,
           installedPlugins: toInventory(installed_plugins),
+          currentPageContentHash: { contentHash: currentHash.contentHash },
         });
 
         return {
@@ -285,6 +290,7 @@ export function registerLibraryCompositionTools(
                   preservedElementIds: patchResult.preservedElementIds,
                   unchangedTopLevelSectionIndices: patchResult.unchangedTopLevelSectionIndices,
                   manifest: patchResult.manifest,
+                  ...(currentHash.mismatch ? { contentHashWarning: currentHash.mismatch } : {}),
                 },
                 null,
                 2,

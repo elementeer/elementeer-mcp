@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 /**
  * Determine if an add‑on is Essential Addons (Free or Pro).
@@ -196,6 +195,7 @@ export function registerEssentialAddonsAdvancedTools(server, getClient) {
                         type: 'text',
                         text: `# Error\n\nFailed to run EA wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

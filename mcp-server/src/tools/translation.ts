@@ -1,8 +1,44 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ElementeerClient, StringTranslationRequest, MediaTranslationRequest } from '../client.js';
+import type {
+  ElementeerClient,
+  StringTranslationRequest,
+  MediaTranslationRequest,
+  TranslationCoverageAnalysis,
+} from '../client.js';
 import { getIntegrations } from '../config.js';
 import { createOpenAiTranslationProvider } from '../translation-provider.js';
+
+// The plugin (2.5.7+) additionally sends the cell status 'unknown' and summary.total_unknown.
+// Both are additive: older plugins omit them, so they are optional here.
+type CoverageRow = TranslationCoverageAnalysis['coverage_matrix'][number];
+type CoverageCellStatus = CoverageRow['translations'][number]['status'] | 'unknown';
+type CoverageSummary = TranslationCoverageAnalysis['summary'] & { total_unknown?: number };
+
+function cellStatus(cell: CoverageRow['translations'][number]): CoverageCellStatus {
+  return cell.status as CoverageCellStatus;
+}
+
+/** Row status derived from its translation cells; the source language is never its own cell. */
+function rowStatus(row: CoverageRow): string {
+  const statuses = new Set(row.translations.map(cellStatus));
+  if (statuses.size === 0) return 'no target languages';
+  if (statuses.size === 1) return [...statuses][0];
+  return 'mixed';
+}
+
+/** Coverage over decided cells only; not determinable when no cell was decided (e.g. only unknown). */
+function formatCoverage(summary: CoverageSummary): string {
+  const decided = summary.total_translated + summary.total_missing;
+  const unknown = summary.total_unknown ?? 0;
+  if (decided === 0) {
+    return unknown > 0
+      ? `not determinable (all ${unknown} cells are unknown)`
+      : 'not determinable (no translation cells)';
+  }
+  const percent = `${summary.coverage_percent.toFixed(1)}%`;
+  return unknown > 0 ? `${percent} of decided cells (${unknown} unknown cells excluded)` : percent;
+}
 
 export function registerTranslationFreeTools(
   server: McpServer,
@@ -13,7 +49,7 @@ export function registerTranslationFreeTools(
   // ------------------------------------------------------------------ //
   server.tool(
     'analyze_translation_coverage',
-    'Analyze translation coverage across posts and pages. Scans multilingual plugin (WPML/Polylang) and generates a coverage matrix (page_id × language → translated | missing | outdated).',
+    'Analyze translation coverage across posts and pages. Scans multilingual plugin (WPML/Polylang) and generates a coverage matrix (page_id × language → translated | missing | unknown).',
     {
       site_id: z.string().optional().describe('Site ID from config (defaults to active site)'),
       post_types: z.array(z.string()).optional().default(['post', 'page']).describe('Post types to include in analysis'),
@@ -42,14 +78,23 @@ export function registerTranslationFreeTools(
       lines.push('');
 
       // Summary
+      const summary: CoverageSummary = coverage.summary;
+      const totalUnknown = summary.total_unknown ?? 0;
+
       if (include_summary) {
-        const { total_posts, total_translated, total_missing, total_outdated, coverage_percent } = coverage.summary;
+        const { total_posts, total_translated, total_missing, total_outdated } = summary;
         lines.push('## Summary');
         lines.push(`- **Total posts analyzed**: ${total_posts}`);
         lines.push(`- **Translated posts**: ${total_translated}`);
         lines.push(`- **Missing translations**: ${total_missing}`);
-        lines.push(`- **Outdated translations**: ${total_outdated}`);
-        lines.push(`- **Coverage**: ${coverage_percent.toFixed(1)}%`);
+        if (summary.total_unknown !== undefined) {
+          lines.push(`- **Unknown status**: ${totalUnknown} (the multilingual plugin returned no translation data; not counted as missing)`);
+        }
+        // A zero here is not a measurement: the plugin does not detect outdated translations.
+        lines.push(total_outdated > 0
+          ? `- **Outdated translations**: ${total_outdated}`
+          : '- **Outdated translations**: not detected (the plugin does not report outdated translations)');
+        lines.push(`- **Coverage**: ${formatCoverage(summary)}`);
         lines.push('');
       }
 
@@ -65,7 +110,7 @@ export function registerTranslationFreeTools(
             `${t.language}: ${t.status}${t.post_id ? ` (#${t.post_id})` : ''}`
           ).join(', ');
           
-          lines.push(`| ${item.post_id} | ${item.post_title.substring(0, 30)}${item.post_title.length > 30 ? '…' : ''} | ${item.post_language} | ${item.translations.find(t => t.language === item.post_language)?.status || 'unknown'} | ${translationStatus} |`);
+          lines.push(`| ${item.post_id} | ${item.post_title.substring(0, 30)}${item.post_title.length > 30 ? '…' : ''} | ${item.post_language} | ${rowStatus(item)} | ${translationStatus} |`);
         }
 
         if (coverage.coverage_matrix.length > 20) {
@@ -75,13 +120,16 @@ export function registerTranslationFreeTools(
       }
 
       // Recommendations based on gaps
-      if (coverage.summary.total_missing > 0 || coverage.summary.total_outdated > 0) {
+      if (summary.total_missing > 0 || summary.total_outdated > 0 || totalUnknown > 0) {
         lines.push('## Recommendations');
-        if (coverage.summary.total_missing > 0) {
-          lines.push(`- **Missing translations**: ${coverage.summary.total_missing} posts lack translations. Use your multilingual plugin interface to translate them.`);
+        if (summary.total_missing > 0) {
+          lines.push(`- **Missing translations**: ${summary.total_missing} translations are missing. Use your multilingual plugin interface to translate them.`);
         }
-        if (coverage.summary.total_outdated > 0) {
-          lines.push(`- **Outdated translations**: ${coverage.summary.total_outdated} translations are outdated (source post modified after translation). Review and update them.`);
+        if (summary.total_outdated > 0) {
+          lines.push(`- **Outdated translations**: ${summary.total_outdated} translations are reported as outdated. Review and update them.`);
+        }
+        if (totalUnknown > 0) {
+          lines.push(`- **Unknown status**: ${totalUnknown} translations could not be determined. Check them in your multilingual plugin before treating them as missing.`);
         }
         if (!coverage.multilingual_plugin) {
           lines.push('- **Install multilingual plugin**: Consider WPML (premium), Polylang (free), or TranslatePress for multilingual support.');

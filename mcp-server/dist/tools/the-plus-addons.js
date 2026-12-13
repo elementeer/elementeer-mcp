@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 /**
  * Determine if an add‑on is The Plus Addons (Free or Pro).
@@ -196,6 +195,7 @@ export function registerThePlusAddonsAdvancedTools(server, getClient) {
                         type: 'text',
                         text: `# Error\n\nFailed to run The Plus Addons wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

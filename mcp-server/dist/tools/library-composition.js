@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { computeContentHash, EditabilityGateError, } from '../editability-gate.js';
+import { EditabilityGateError, resolvePluginContentHash, } from '../editability-gate.js';
 import { applyGranularPatch, composeLibraryPage, defaultLibraryComponentRegistry, LibraryComposerError, } from '../library-composer.js';
 import { DELIVERY_ENVIRONMENTS, DELIVERY_MODES, NativeDeliveryError, } from '../native-delivery-mode.js';
 import { elementorSettingsToResponsiveControls, ResponsiveControlError, responsiveControlsToElementorSettings, } from '../responsive-controls.js';
@@ -124,7 +124,7 @@ export function registerLibraryCompositionTools(server, getClient, registry = de
         page_id: z.number().int().positive().describe('Target page ID'),
         target_element_id: z.string().min(1).describe('Element ID to patch'),
         settings_patch: z.record(z.unknown()).describe('Partial settings object to merge into target element'),
-        expected_page_content_hash: z.string().min(1).describe('Current pageContentHash before patch'),
+        expected_page_content_hash: z.string().min(1).describe('Current page content_hash before patch, as returned by get_page_data / evaluate_page_editability or by the previous patch'),
         dry_run: z.boolean().optional().default(false),
         installed_plugins: InstalledPluginsSchema.optional(),
         manifest: z.record(z.unknown()).optional().describe('Optional CompositionManifest to update'),
@@ -135,10 +135,12 @@ export function registerLibraryCompositionTools(server, getClient, registry = de
             const elements = (Array.isArray(pageData.elementor_data)
                 ? pageData.elementor_data
                 : []);
+            // The plugin's write guard compares against its own content_hash (D1).
+            const currentHash = resolvePluginContentHash(page_id, pageData);
             const fallbackManifest = manifest ?? {
                 schemaVersion: 'elementeer-composition-manifest/v1',
                 pageId: page_id,
-                pageContentHash: computeContentHash(elements),
+                pageContentHash: currentHash.contentHash,
                 kitId: 1,
                 components: [
                     {
@@ -184,6 +186,7 @@ export function registerLibraryCompositionTools(server, getClient, registry = de
                 },
                 client,
                 installedPlugins: toInventory(installed_plugins),
+                currentPageContentHash: { contentHash: currentHash.contentHash },
             });
             return {
                 content: [
@@ -200,6 +203,7 @@ export function registerLibraryCompositionTools(server, getClient, registry = de
                             preservedElementIds: patchResult.preservedElementIds,
                             unchangedTopLevelSectionIndices: patchResult.unchangedTopLevelSectionIndices,
                             manifest: patchResult.manifest,
+                            ...(currentHash.mismatch ? { contentHashWarning: currentHash.mismatch } : {}),
                         }, null, 2),
                     },
                 ],

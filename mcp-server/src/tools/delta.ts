@@ -208,10 +208,15 @@ export function registerDeltaTools(
           isError: true,
         };
       }
-      const lines = [
-        `Session "${session_id}" rolled back.`,
-        `Restored ${result.restored} of ${result.total} object(s) to pre-session state.`,
-      ];
+      const lines = result.total === 0
+        ? [
+            `Warning: nothing was restored for session "${session_id}" (no snapshots were recorded).`,
+            `Restored ${result.restored} of ${result.total} object(s).`,
+          ]
+        : [
+            `Session "${session_id}" rolled back.`,
+            `Restored ${result.restored} of ${result.total} object(s) to pre-session state.`,
+          ];
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     },
   );

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
@@ -246,6 +245,7 @@ export function registerElementsKitAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run ElementsKit wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

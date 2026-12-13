@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 export function registerAddonTools(server, getClient) {
     // ------------------------------------------------------------------ //
@@ -8,7 +7,16 @@ export function registerAddonTools(server, getClient) {
         site_id: z.string().optional().describe('Site ID from config (defaults to active site)'),
     }, async ({ site_id }) => {
         const client = getClient(site_id);
-        const addons = await client.listActiveAddons();
+        let addons;
+        try {
+            addons = await client.listActiveAddons();
+        }
+        catch (error) {
+            return {
+                isError: true,
+                content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
+            };
+        }
         if (addons.length === 0) {
             return {
                 content: [{ type: 'text', text: 'No active Elementor add‑ons detected.' }],
