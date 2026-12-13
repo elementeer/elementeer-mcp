@@ -5,6 +5,35 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.7] - 2026-12-13
+
+Patch release of the MCP server (decision D9). It hardens the client contract with the plugin; the tool count is 285.
+
+### Added
+- **Publication status in `get_page_data`**: `get_page_data` now projects `publicationStatus` from the plugin response.
+- **Content hash transition guard**: when the plugin still reports the legacy 32-character MD5 `content_hash`, the MCP accepts it and emits the warning `CONTENT_HASH_CONTRACT_MISMATCH` instead of failing.
+
+### Changed
+- **Addon contract**: the client normalizes the plugin's `/addons` response into one shape, and `@ts-nocheck` is removed from the addon tools, so `list_active_addons`, `detect_uae` and `widget_census` no longer fail with `addons.map is not a function`.
+- **Translation coverage**: `analyze_translation_coverage` reports cells the plugin cannot decide as `unknown` and no longer counts them as missing.
+- **One `content_hash`**: the plugin's hash is the single hash used by the MCP gate, so `patch_composed_page` works against a current plugin.
+
+### Fixed
+- **Structured errors**: a plugin answer that is an HTML page (for example the WordPress fatal-error page) becomes a structured error; a JSON error whose `message` contains HTML is reported the same way. The 12 wizard catch blocks now return `isError`.
+- **`session_restore`**: it no longer reports a rollback when there were 0 snapshots to restore.
+
+### Removed
+- **`analyze_uae_usage`**: the tool is removed (registered tools: 285). `mcp-server/dist` is rebuilt and no longer contains it.
+
+### Distribution
+- `mcp-server/dist` is committed and executed by Capacium and git installs without a build; it was rebuilt from the integrated sources for this release.
+
+### Known limitations
+- `detect_uae`, `detect_happy_addons` and `detect_crocoblock` compare the adapter slugs (`ultimate-elementor`, `happy-elementor-addons`, `crocoblock-suite`) with the registry slug the plugin sends; they can report "Not detected" for a registered addon (register B12, not measured live).
+- `analyze_translation_coverage` cannot report `outdated` for WPML: the plugin's filter response does not carry it.
+- `update_page_data` rejects a 32-character operator override as `CONTENT_HASH_STALE_FORMAT`, also against an old plugin.
+- `cap validate capability.yaml` stays INVALID for the separate `owner`/`name` identity fields (decision D2).
+
 ## [2.5.6] - 2026-12-01
 
 ### Fixed
