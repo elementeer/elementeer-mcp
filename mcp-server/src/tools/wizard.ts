@@ -7,7 +7,13 @@ import type {
   GlobalTypographyEntry,
 } from '../client.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import type { ElementeerTemplate } from '@elementeer/shared';
+import {
+  assertNativeWriteAllowed,
+  assertPublishOrHomepageAllowed,
+  defaultEditabilityGateStore,
+} from '../editability-gate.js';
 
 export interface BrandSetupWizardInput {
   auto_execute?: boolean;
@@ -138,6 +144,11 @@ export async function runBrandSetupWizard(
     steps.push({
       label: `Set homepage → Page ID: ${homepage_page_id}`,
       fn: async () => {
+        await assertPublishOrHomepageAllowed({
+          client,
+          pageId: homepage_page_id,
+          store: defaultEditabilityGateStore,
+        });
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const _r = await client.updateSiteSettings({ homepage: homepage_page_id });
         return `✅ Homepage set to page ID: ${homepage_page_id}`;
@@ -352,6 +363,10 @@ export async function runCreatorMode(
   }
 
   if (write_to_page) {
+    assertNativeWriteAllowed({
+      pageId: write_to_page.page_id,
+      elements: composed,
+    });
     await client.updatePageData(write_to_page.page_id, composed);
     lines.push(`  ✅ Page ${write_to_page.page_id} updated. Elementor cache cleared.`);
   }
@@ -407,7 +422,7 @@ export function registerWizardTools(
       }
       
       // L2 always queues regardless of write_mode
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: toolName,
           params: { media_id },

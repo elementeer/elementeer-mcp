@@ -1,5 +1,5 @@
 name: elementeer-mcp
-version: 2.4.2
+version: 2.5.6
 kind: mcp-server
 owner: elementeer
 license: Apache-2.0
@@ -7,8 +7,8 @@ description: >
   AI-native MCP server for Elementor providing 250+ tools for site management,
   page building, content orchestration, add-on analytics, design system management,
   and framework-level workflow automation.
-homepage: https://git.langevc.com/elementeer/elementeer-mcp
-repository: https://git.langevc.com/elementeer/elementeer-mcp
+homepage: https://elementeer.xyz
+repository: https://github.com/elementeer/elementeer-mcp
 frameworks:
   - opencode
   - claude-code
@@ -20,6 +20,19 @@ frameworks:
 entrypoint: mcp-server
 runtimes:
   node: ">=22"
+mcp:
+  transport: stdio
+  command: node
+  args:
+    - dist/cli.js
+  supported_clients:
+    - opencode
+    - claude-code
+    - claude-desktop
+    - qwen
+    - gemini-cli
+    - cursor
+    - codex
 capabilities:
   - site-audit
   - stack-bootstrap

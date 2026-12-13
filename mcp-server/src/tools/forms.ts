@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
 
 /**
@@ -539,7 +540,7 @@ export function registerFormFreeTools(
       });
       
       // For L2/L3, queue the creation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: 'create_template', // We'll create a template with the form
           params: {
@@ -665,7 +666,7 @@ export function registerFormAdvancedTools(
       });
       
       // For L2/L3, queue the creation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: 'create_template', // We'll create a template with the form
           params: {
@@ -811,7 +812,7 @@ export function registerFormAdvancedTools(
       });
       
       // For L2/L3, queue the creation
-      if (level === 'L2' || level === 'L3') {
+      if (shouldQueueGovernanceChange(client, level)) {
         const change = await client.createChange({
           operation: 'create_template',
           params: {

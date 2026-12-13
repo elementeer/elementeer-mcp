@@ -6,21 +6,111 @@ on:
   create:
     tags:
       - 'v*'
+  # A manual dispatch backfills an existing tag (A1): the same job runs, but
+  # against the tag named here instead of the pushed/created ref. The input is
+  # required and is validated against the v* pattern in pre-build's first step,
+  # then proven to exist on origin, before any release object is touched.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to run for (e.g. v2.4.3)'
+        required: true
+        type: string
 
 jobs:
   pre-build:
     runs-on: ubuntu-latest
     steps:
+      # The runner image is Ubuntu (catthehacker/ubuntu:act-latest), which uses
+      # apt-get. The inherited dependency step targeted an Alpine image and
+      # failed with "command not found" (run 48584) before any other step ran,
+      # so the same tools are installed through apt-get; python3-venv is added
+      # for the engine venv.
       - name: Install checkout deps
-        run: apk add --no-cache nodejs npm git bash curl jq
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm git bash curl jq python3 python3-venv
+      # The dispatch input is a gate, checked before anything is checked out or
+      # published: it must match the release tag pattern v* (release.tag_pattern
+      # in .ops.yaml), so a value outside it never reaches checkout. On a tag
+      # push or tag create this step is skipped (the trigger filter already
+      # bounds the ref), leaving those runs byte-identical to before.
+      - name: Validate the release tag pattern before any publish
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG_NAME: "${{ github.event.inputs.tag || github.ref_name }}"
+        run: |
+          set -euo pipefail
+
+          case "$TAG_NAME" in
+            v*) ;;
+            *)
+              echo "TagPatternError: release tag '$TAG_NAME' does not match 'v*'; refusing before any publish." >&2
+              exit 2
+              ;;
+          esac
+          echo "release tag pattern validated: $TAG_NAME"
+      # Checkout the ref the run is for: on a tag push or tag create that is the
+      # triggering ref (github.ref, actions/checkout's own default, so those
+      # runs are unchanged); on a manual dispatch it is the tag named in the
+      # input. Both resolve to the tagged commit, so a backfill builds from
+      # exactly the tagged tree (D2). A tag that does not exist fails here,
+      # before any release object or asset is touched.
       - uses: actions/checkout@v4
+        with:
+          ref: "${{ github.event.inputs.tag || github.ref }}"
+      # Prove a dispatched tag exists on origin after checkout: the checked-out
+      # ref must resolve to a tag ref there. A dispatch naming a tag that is not
+      # on origin fails with a named error before pre-build's gates or
+      # post-build's attach run. Skipped for tag push/create, which are already
+      # for a tag that exists.
+      - name: Verify the release tag exists on origin
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG_NAME: "${{ github.event.inputs.tag || github.ref_name }}"
+        run: |
+          set -euo pipefail
+
+          found="$(git ls-remote --tags --refs origin "refs/tags/$TAG_NAME")"
+          if [ -z "$found" ]; then
+            echo "UnknownReleaseTagError: tag '$TAG_NAME' does not exist on origin; refusing before any publish." >&2
+            exit 2
+          fi
+          echo "release tag verified: $TAG_NAME -> $found"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install dependencies
         run: |
           cd mcp-server && npm ci
+      # A manual dispatch checks out the tag, and that tree predates this fix
+      # (v2.4.3's scripts/release-check.sh still reads the tag from GITHUB_REF,
+      # a branch on a dispatch, and requires the tag to be absent — run 48598).
+      # On a dispatch, overlay the gate script from the default branch so the
+      # gate understands a backfill of an existing tag. A tag push or create
+      # leaves the tree as checked out.
+      - name: Use the default branch release gate on a manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
+        run: |
+          set -euo pipefail
+
+          git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
+          git checkout FETCH_HEAD -- scripts/release-check.sh
+          if ! grep -q 'RELEASE_TAG' scripts/release-check.sh; then
+            echo "StaleReleaseGateScriptError: scripts/release-check.sh from '$DEFAULT_BRANCH' does not read RELEASE_TAG; refusing to run the dispatch with the GITHUB_REF-only gate." >&2
+            exit 2
+          fi
+          echo "using scripts/release-check.sh from $DEFAULT_BRANCH ($(git rev-parse --short FETCH_HEAD))"
+      # The gate reads the tag from RELEASE_TAG on a manual dispatch (not from
+      # GITHUB_REF, which is the default branch there) and keeps the version-sync
+      # comparison against it; the not-exists and newer-than checks are skipped
+      # for a backfill of an existing tag. On a tag push or create the input is
+      # empty and the script derives the tag from GITHUB_REF exactly as before.
       - name: Pre-build quality gate
+        env:
+          RELEASE_TAG: "${{ github.event.inputs.tag || '' }}"
         run: bash scripts/release-check.sh --pre-build
 
   post-build:
@@ -28,8 +118,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install checkout deps
-        run: apk add --no-cache nodejs npm git bash curl jq
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm git bash curl jq python3 python3-venv
+      # Same ref the pre-build job checked out: the triggering ref on a tag
+      # push or create (github.ref, the checkout default, unchanged), the input
+      # tag on a manual dispatch. The package built below is therefore the
+      # tagged tree, and the attach step publishes under the same tag on both
+      # forges.
       - uses: actions/checkout@v4
+        with:
+          ref: "${{ github.event.inputs.tag || github.ref }}"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -39,48 +138,192 @@ jobs:
       - name: Build MCP server
         run: |
           cd mcp-server && npm run build
+      # Same overlay as the pre-build job: the tag tree carries the old gate, so
+      # on a dispatch the fixed script is taken from the default branch; a tag
+      # push or create leaves the tree as checked out.
+      - name: Use the default branch release gate on a manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
+        run: |
+          set -euo pipefail
+
+          git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
+          git checkout FETCH_HEAD -- scripts/release-check.sh
+          if ! grep -q 'RELEASE_TAG' scripts/release-check.sh; then
+            echo "StaleReleaseGateScriptError: scripts/release-check.sh from '$DEFAULT_BRANCH' does not read RELEASE_TAG; refusing to run the dispatch with the GITHUB_REF-only gate." >&2
+            exit 2
+          fi
+          echo "using scripts/release-check.sh from $DEFAULT_BRANCH ($(git rev-parse --short FETCH_HEAD))"
+      # Same tag source as the pre-build gate: the dispatch input on a manual
+      # dispatch, GITHUB_REF on a tag push or create (where the input is empty).
       - name: Post-build quality gate
+        env:
+          RELEASE_TAG: "${{ github.event.inputs.tag || '' }}"
         run: bash scripts/release-check.sh --post-build
       - name: Package MCP server
         run: |
           cd mcp-server
           VERSION=$(node -p "require('./package.json').version")
           mkdir -p /tmp/release
-          cd dist
-          tar czf /tmp/release/elementeer-mcp-v$VERSION.tgz .
+          PACK_TGZ=$(npm pack --silent --pack-destination /tmp/release | tail -n 1)
+          mv "/tmp/release/$PACK_TGZ" "/tmp/release/elementeer-mcp-v$VERSION.tgz"
           echo "TGZ=/tmp/release/elementeer-mcp-v$VERSION.tgz" >> $GITHUB_ENV
           echo "VERSION=$VERSION" >> $GITHUB_ENV
-      - name: Create Forgejo Release
+      # The release object is not created or edited here, and the .tgz is not
+      # attached by this workflow's own logic: publication is handed to the
+      # ops-engine's release-attach entry point, which finds or creates the
+      # release on every destination declared in .ops.yaml, converges its
+      # title and body, and attaches the built directory — verifying the
+      # declared asset set (RFL-004, EP-006). This workflow keeps the two
+      # quality gates, the packaging and the engine call.
+      #
+      # The engine is pinned by version AND content hash. The version selects
+      # the wheel URL; the hash is checked on the downloaded file before it is
+      # installed, so a wheel whose bytes changed under a fixed version is
+      # refused here rather than at publication.
+      - name: Install the pinned ops-engine (v3.8.3, hash-verified)
         run: |
-          TAG="${GITHUB_REF##*/}"
-          CHANGELOG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo HEAD^)"
-          BODY="Release v$VERSION.\n\n### Changes\n$(git log "$CHANGELOG"..HEAD --oneline 2>/dev/null || echo 'Initial release')"
-          printf '%b' "$BODY" > /tmp/release-body.txt
-          jq -n --arg tag "$TAG" --arg name "Elementeer MCP Server v$VERSION" --rawfile body /tmp/release-body.txt \
-            '{tag_name: $tag, name: $name, body: $body}' > /tmp/release-payload.json
-          curl -X POST "https://git.langevc.com/api/v1/repos/$GITHUB_REPOSITORY/releases" \
-            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/release-payload.json \
-            > /tmp/release-response.json
-          RELEASE_ID=$(jq -r '.id' /tmp/release-response.json)
-          echo "RELEASE_ID=$RELEASE_ID" >> $GITHUB_ENV
-      - name: Upload Release Asset
+          set -euo pipefail
+          WHEEL_URL="https://github.com/LangeVC/ops-engine/releases/download/v3.8.3/ops_engine-3.8.3-py3-none-any.whl"
+          WHEEL_SHA256="2c06c10f03961998e6edf512825f62bd4e7bd60e8d99345a6bce2c4e695bacea"
+          WHEEL_DIR="$(mktemp -d)"
+          WHEEL_FILE="$WHEEL_DIR/ops_engine-3.8.3-py3-none-any.whl"
+          curl -fsSL "$WHEEL_URL" -o "$WHEEL_FILE"
+          GOT="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$WHEEL_FILE")"
+          if [ "$GOT" != "$WHEEL_SHA256" ]; then
+            echo "WheelHashError: ops-engine 3.8.3 wheel sha256 $GOT != pinned $WHEEL_SHA256" >&2
+            exit 2
+          fi
+          echo "wheel sha256 verified: $GOT"
+          ENGINE_VENV="$(mktemp -d)/engine-venv"
+          python3 -m venv "$ENGINE_VENV"
+          "$ENGINE_VENV/bin/python" -m pip install --quiet "$WHEEL_FILE"
+          echo "ENGINE_VENV=$ENGINE_VENV" >> "$GITHUB_ENV"
+
+      # Prove what was installed. The version is read back from the same
+      # interpreter that runs the CLI below, so a wheel that installed but left
+      # a stale version behind is named here rather than at publication.
+      - name: Prove the pinned engine version
         run: |
-          TGZNAME="elementeer-mcp-v$VERSION.tgz"
-          curl -X POST "https://git.langevc.com/api/v1/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$TGZNAME" \
-            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Content-Type: application/gzip" \
-            --data-binary "@$TGZ"
-          echo "Asset uploaded: $TGZNAME"
-      - name: Mirror Release to GitHub
+          set -euo pipefail
+          "$ENGINE_VENV/bin/python" - <<'ENGINE_VERSION_PY'
+          import importlib.metadata as md
+          import sys
+
+          REQUIRED = "3.8.3"
+          got = md.version("ops-engine")
+          if got != REQUIRED:
+              sys.stderr.write(
+                  "EngineVersionError: installed ops-engine %s, required %s.\n"
+                  % (got, REQUIRED)
+              )
+              sys.exit(2)
+          sys.stdout.write("engine: ops-engine %s\n" % got)
+          ENGINE_VERSION_PY
+
+      # A manual dispatch checks out the tag, and that tree predates the release
+      # block (v2.4.3's .ops.yaml has no release: key), so the engine would read
+      # an empty name_template and rewrite an existing release title. On a
+      # dispatch, overlay .ops.yaml from the default branch (fetched, not the tag
+      # tree) so release.name_template, the release block, destinations and
+      # forge_hosts are present. The tgz packaged above is still the tag tree's
+      # build (D2); a tag push or create leaves the tree as checked out.
+      - name: Use the default branch .ops.yaml on a manual dispatch
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}"
         run: |
-          TAG="${GITHUB_REF##*/}"
-          gh release create "$TAG" \
-            --repo elementeer/elementeer-mcp \
-            --title "Elementeer MCP Server v$VERSION" \
-            --notes "Release v$VERSION." \
-            "$TGZ#Elementeer MCP Server v$VERSION" \
-            || echo "Mirror release skipped (token may lack permissions)"
+          set -euo pipefail
+
+          git fetch --no-tags --depth=1 origin "$DEFAULT_BRANCH"
+          git checkout FETCH_HEAD -- .ops.yaml
+          if ! grep -q '^release:' .ops.yaml; then
+            echo "MissingReleaseBlockError: .ops.yaml from '$DEFAULT_BRANCH' has no release: block; refusing to attach with an empty name_template." >&2
+            exit 2
+          fi
+          echo "using .ops.yaml from $DEFAULT_BRANCH ($(git rev-parse --short FETCH_HEAD))"
+
+      # The notes are the CHANGELOG entry for this tag, never commit subjects:
+      # the engine composes the release body from them plus the product heading
+      # rendered from .ops.yaml's release.name_template and the CHANGELOG link
+      # derived from forge_hosts. The workflow passes only --notes-file, so the
+      # body is composed by the engine, not restated here.
+      - name: Attach the packaged tgz to the release on both forges
+        env:
+          TAG_NAME: "${{ github.event.inputs.tag || github.ref_name }}"
+          FORGEJO_BASE_URL: "${{ github.server_url }}"
+          FORGEJO_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_MIRROR_TOKEN: "${{ secrets.GH_MIRROR_TOKEN }}"
+        run: |
+          set -euo pipefail
+
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          python3 - "$TAG_NAME" > "$NOTES_FILE" <<'NOTES_PY'
+          import re
+          import sys
+
+          HEADER_PATTERN = re.compile(
+              r"^##\s+"
+              r"(?:\[)?(?:[\w-]+\s+)?v?"
+              r"(\d+\.\d+\.\d+(?:[-.\w]*)?)"
+              r"(?:\])?"
+              r".*$",
+              re.MULTILINE,
+          )
+
+          tag = sys.argv[1]
+          version = tag.lstrip("v")
+          with open("CHANGELOG.md", encoding="utf-8") as fh:
+              content = fh.read()
+          matches = list(HEADER_PATTERN.finditer(content))
+          target_match = None
+          target_idx = -1
+          for idx, m in enumerate(matches):
+              if m.group(1) == version:
+                  target_match = m
+                  target_idx = idx
+                  break
+          if target_match is None:
+              sys.stderr.write(
+                  "MissingChangelogEntryError: no '## %s' section in CHANGELOG.md; "
+                  "a release with no notes would post commit subjects, so the "
+                  "release is refused.\n" % version
+              )
+              sys.exit(2)
+          start = target_match.end()
+          if target_idx + 1 < len(matches):
+              end = matches[target_idx + 1].start()
+          else:
+              end = len(content)
+          notes = content[start:end].strip()
+          if not notes:
+              sys.stderr.write(
+                  "MissingChangelogEntryError: the '## %s' section in CHANGELOG.md "
+                  "is empty; the release is refused.\n" % version
+              )
+              sys.exit(2)
+          sys.stdout.write(notes)
+          NOTES_PY
+
+          # Stage the tgz so its basename equals the declared asset name
+          # (release.assets[0].name = elementeer-mcp-v<version>.tgz resolved
+          # against the tag). The engine attaches the directory and verifies
+          # that declared name is present.
+          mkdir -p release-assets
+          cp "$TGZ" release-assets/
+          ls -l release-assets
+
+          # The name template is the repository's declared value, read from the
+          # same .ops.yaml the engine reads, so the release title the engine
+          # renders matches the existing release object ("Elementeer MCP vX").
+          NAME_TEMPLATE="$("$ENGINE_VENV/bin/python" -c 'import yaml; d = yaml.safe_load(open(".ops.yaml", encoding="utf-8")); print(((d.get("release") or {}).get("name_template")) or "")')"
+
+          "$ENGINE_VENV/bin/python" -m ops_engine.release_attach \
+            --repo "${{ github.repository }}" \
+            --tag "$TAG_NAME" \
+            --artifacts release-assets \
+            --repo-dir . \
+            --name-template "$NAME_TEMPLATE" \
+            --notes-file "$NOTES_FILE"

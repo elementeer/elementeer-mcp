@@ -101,7 +101,7 @@ export function registerSiteTools(
           lines.push('');
           lines.push(`Warning: ${routeCount - mcpToolCount} REST routes have no corresponding MCP tool.`);
           lines.push('This may indicate the MCP server needs a restart to pick up updated tool definitions.');
-          lines.push('Try restarting Codex/OpenCode or running: capacium refresh elementeer-mcp');
+          lines.push('Restart the MCP server or AI client. If the mismatch persists, reinstall the current Elementeer MCP release and restart again.');
         }
       } else if (routeCount === 0) {
         lines.push('');

@@ -5,6 +5,60 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.6] - 2026-12-01
+
+### Fixed
+- **Capacium Activation Probes**: Route the MCP command through the compiled CLI entrypoint. With no arguments it starts the stdio server; `--version` and `--help` now satisfy Capacium's activation probes without changing the client-facing MCP behavior.
+
+## [2.5.5] - 2026-11-30
+
+### Fixed
+- **Capacium Production Install**: Ship the compiled JavaScript runtime in the release tag because Capacium installs source listings with production-only npm dependencies. This avoids requiring TypeScript build tooling at installation time.
+
+## [2.5.4] - 2026-11-30
+
+### Fixed
+- **Capacium Source Install**: Build the MCP runtime during Capacium's source-based installation so `dist/index.js` and `dist/cli.js` exist before activation.
+- **Publish Signal**: Treat the Exchange's immediate asynchronous quality score as reporting rather than a post-publication failure gate; maturity enforcement belongs in a delayed check.
+
+## [2.5.3] - 2026-11-30
+
+### Changed
+- **Primary Distribution**: Restored Capacium Exchange as the preferred installation path (`cap install elementeer-mcp`) with a version-coupled capability manifest and trusted GitHub OIDC publishing. The immutable GitHub release tarball remains the direct fallback.
+- **Installation Truth**: Removed the unpublished npm package from the quick start and badges instead of presenting npmjs.org as an available registry.
+
+## [2.5.2] - 2026-11-29
+
+### Changed
+- **Distribution**: Removed Capacium-specific manifests and installation instructions. Elementeer MCP continues to ship through the canonical Forgejo release and its GitHub mirror as `elementeer-mcp-v2.5.2.tgz`.
+- **Recovery Guidance**: Replaced the Capacium-specific refresh command with client-agnostic MCP restart and reinstall guidance.
+
+## [2.5.1] - 2026-11-29
+
+### Fixed
+- **Standalone Free Direct Write Execution**: Added `supportsChangeQueue()` on `ElementeerClient` (respecting `activationMode: 'standalone-free'` and discovered REST routes) and `shouldQueueGovernanceChange()` in `governance-helper.ts`, so Free write tools (including `update_page_data`, `update_site_settings`, `set_global_colors`, `set_global_typography`, `set_site_logo`, `update_seo_meta`, `update_template_data`, `save_page_section_as_template`, `save_full_page_as_template`, `compose_page_from_templates`, `flush_elementor_cache`, `clean_database`, `create_form_light`, and Free runtime wizard presets) execute directly on standalone Free sites when the Pro Change Queue (`/changes/queue`) is absent while preserving Pro Change Queue governance and L3 consent checks.
+- **Preflight Route Mapping**: Added `publish_page` (`PUT /pages/{id}/status`) to `OPERATION_ROUTE_MAP` in `ElementeerClient.preflightRoute()`.
+
+## [2.5.0] - 2026-11-29
+
+### Added
+- **Native Delivery & Editability Gate (Free)**: Added `evaluate_page_editability`, `publish_page`, and `set_homepage` with fail-closed hash-bound editability checks, fallback budget enforcement, and native Elementor tree validation (`153` Free tools, `285` Free+Advanced tools, `286` total tools).
+- **Library-First Idempotent Composition & Granular Patching (Free)**: Added `compose_library_page` and `patch_composed_page` with deterministic `componentKey` / `structureHash` deduplication, `CompositionManifest` output, and targeted element patching.
+- **Widget Control Validator & Responsive Control Roundtrip (Free)**: Added `validate_widget_controls` (covering `nav-menu` and `tp_*` widget schemas) and `convert_responsive_controls` for desktop, tablet, and mobile settings with `__globals__` binding preservation.
+
+### Changed
+- **Dynamic Runtime Version Reporting**: Updated CLI (`elementeer-mcp --version`) and MCP server initialization metadata to read the package version dynamically from `package.json`.
+- **Standalone Package Distribution**: Moved the type-only `@elementeer/shared` workspace reference to `devDependencies` and updated release packaging to build a standard `npm pack` tarball (`elementeer-mcp-v2.5.0.tgz`) installable outside the monorepo.
+- **Release Gate Script**: Updated `scripts/release-check.sh` to support branch-ref checks (`refs/heads/*`) without requiring tag checks while preserving tag-ref (`refs/tags/v*`) and `workflow_dispatch` validation.
+
+## [2.4.3] - 2026-11-18
+
+No change to the MCP server.
+
+- The release object, its title and its body are written by the ops-engine on the canonical Forgejo and on the GitHub mirror; no workflow of the repository creates or edits it any more.
+- The release gate compares the declared version source against the real tag, and the dead mirror-preparation step is removed from the release workflow.
+- Planning artifacts and blueprint documents are removed from the published tree.
+
 ## [2.3.0] - 2026-08-11
 
 ELM-CMS-P0 integrity repairs. Wave `CP-OPT-2026-08-05-W1`, iteration I00, candidate `7c2fac1`.

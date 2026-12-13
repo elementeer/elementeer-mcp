@@ -18,6 +18,7 @@ import {
   type FreeRuntimeWizardKind,
 } from '../free-runtime-wizards.js';
 import { deriveStackReadinessSignals, routeIntentWizard } from '../intent-wizard.js';
+import { shouldQueueGovernanceChange } from '../governance-helper.js';
 import { runBrandSetupWizard, runCreatorMode } from './wizard.js';
 
 function normalizeList(values?: string[]): string[] {
@@ -263,7 +264,11 @@ async function runFreePresetExecution(params: {
     };
   }
 
-  if (writeMode === 'approval-first' && preset.tool === 'set_site_context') {
+  if (
+    writeMode === 'approval-first' &&
+    preset.tool === 'set_site_context' &&
+    shouldQueueGovernanceChange(client, 'L2')
+  ) {
     const beforeState = await client.getSiteContext();
     const change = await client.createChange({
       operation: 'set_site_context',

@@ -30,6 +30,7 @@ function makeNetworkError(message: string): AxiosError {
 describe('ElementeerClient', () => {
   let client: ElementeerClient;
   let mockHttp: {
+    defaults: { baseURL: string };
     get: ReturnType<typeof vi.fn>;
     post: ReturnType<typeof vi.fn>;
     patch: ReturnType<typeof vi.fn>;
@@ -43,6 +44,7 @@ describe('ElementeerClient', () => {
 
   beforeEach(() => {
     mockHttp = {
+      defaults: { baseURL: 'https://example.com/wp-json/elementeer/v1' },
       get: vi.fn(),
       post: vi.fn(),
       patch: vi.fn(),
@@ -115,6 +117,64 @@ describe('ElementeerClient', () => {
       expect(mockedAxios.create).toHaveBeenCalledWith(
         expect.objectContaining({ timeout: 30_000 }),
       );
+    });
+  });
+
+  describe('route discovery preflight', () => {
+    it('matches WordPress named-regex routes to MCP placeholder routes', async () => {
+      mockedAxios.get = vi.fn().mockResolvedValue({
+        data: {
+          routes: {
+            '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+            '/elementeer/v1/pages/(?P<id>\\d+)/status': { methods: ['PUT'] },
+          },
+        },
+      });
+
+      await client.discoverRoutes();
+
+      expect(client.preflightRoute('update_page_data')).toEqual({
+        route: '/pages/{id}/data',
+        method: 'PUT',
+        available: true,
+      });
+      expect(client.preflightRoute('publish_page')).toEqual({
+        route: '/pages/{id}/status',
+        method: 'PUT',
+        available: true,
+      });
+    });
+
+    it('supportsChangeQueue returns false for standalone-free activationMode', () => {
+      const freeClient = new ElementeerClient({
+        url: 'https://example.com',
+        apiKey: 'ek_free',
+        activationMode: 'standalone-free',
+      });
+      expect(freeClient.supportsChangeQueue()).toBe(false);
+    });
+
+    it('supportsChangeQueue returns false when discovered routes lack POST /changes/queue and true when present', async () => {
+      mockedAxios.get = vi.fn().mockResolvedValueOnce({
+        data: {
+          routes: {
+            '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+          },
+        },
+      });
+      await client.discoverRoutes();
+      expect(client.supportsChangeQueue()).toBe(false);
+
+      mockedAxios.get = vi.fn().mockResolvedValueOnce({
+        data: {
+          routes: {
+            '/elementeer/v1/pages/(?P<id>\\d+)/data': { methods: ['GET', 'PUT'] },
+            '/elementeer/v1/changes/queue': { methods: ['POST'] },
+          },
+        },
+      });
+      await client.discoverRoutes();
+      expect(client.supportsChangeQueue()).toBe(true);
     });
   });
 

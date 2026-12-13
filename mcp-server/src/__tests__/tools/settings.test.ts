@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerSettingsTools } from '../../tools/settings.js';
-import type { ElementeerClient } from '../../client.js';
+import { ElementeerClient } from '../../client.js';
 
 function makeClient(overrides: Partial<Record<keyof ElementeerClient, unknown>> = {}): ElementeerClient {
   return {
@@ -170,6 +170,63 @@ describe('settings tools', () => {
         },
         note: 'Auto-queued by governance level L2',
       });
+    });
+
+    it('executes directly via updateSiteSettings when client.supportsChangeQueue() returns false', async () => {
+      const freeClient = makeClient({ supportsChangeQueue: vi.fn().mockReturnValue(false) });
+      vi.mocked(getClient).mockReturnValueOnce(freeClient);
+
+      const result = await callTool('update_site_settings', { blogname: 'Free Site' });
+
+      expect(freeClient.updateSiteSettings).toHaveBeenCalledWith({ blogname: 'Free Site' });
+      expect(freeClient.createChange).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('Updated fields: blogname');
+    });
+
+    it('executes directly via updateSiteSettings when real ElementeerClient has activationMode standalone-free', async () => {
+      const realFreeClient = new ElementeerClient({
+        url: 'https://example.com',
+        apiKey: 'ek_free',
+        activationMode: 'standalone-free',
+      });
+      const updateSpy = vi.spyOn(realFreeClient, 'updateSiteSettings').mockResolvedValueOnce({
+        updated: ['blogname'],
+        settings: {
+          blogname: 'Real Free Site',
+          description: '',
+          homepage: null,
+          posts_page: null,
+          permalink: '/%postname%/',
+          timezone: 'UTC',
+          date_format: 'F j, Y',
+          time_format: 'g:i a',
+          start_of_week: 1,
+        },
+      });
+      const queueSpy = vi.spyOn(realFreeClient, 'createChange');
+      vi.mocked(getClient).mockReturnValueOnce(realFreeClient);
+
+      const result = await callTool('update_site_settings', { blogname: 'Real Free Site' });
+
+      expect(realFreeClient.supportsChangeQueue()).toBe(false);
+      expect(updateSpy).toHaveBeenCalledWith({ blogname: 'Real Free Site' });
+      expect(queueSpy).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('Blog name: Real Free Site');
+    });
+
+    it('still queues via createChange when client.supportsChangeQueue() returns true', async () => {
+      const proClient = makeClient({ supportsChangeQueue: vi.fn().mockReturnValue(true) });
+      vi.mocked(getClient).mockReturnValueOnce(proClient);
+
+      const result = await callTool('update_site_settings', { blogname: 'Pro Site' });
+
+      expect(proClient.createChange).toHaveBeenCalledWith({
+        operation: 'update_site_settings',
+        params: { blogname: 'Pro Site' },
+        note: 'Auto-queued by governance level L2',
+      });
+      expect(proClient.updateSiteSettings).not.toHaveBeenCalled();
+      expect(result.content[0]!.text).toContain('🟡 Change queued for review');
     });
   });
 });

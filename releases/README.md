@@ -94,7 +94,6 @@ No release may proceed if either gate fails.
 - Plugin ZIP exists with matching version
 - MCP tarball exists with matching version
 - Version in ZIP/tarball filenames matches plugin header
-- `capability.yaml` is valid YAML
 
 ```bash
 # Required before building

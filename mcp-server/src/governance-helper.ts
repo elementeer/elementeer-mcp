@@ -35,14 +35,29 @@ export interface GovernanceExecuteResult {
 }
 
 /**
+ * Determine whether an operation should be routed through the Pro change queue.
+ *
+ * Returns true only for L2/L3 operations when the target client supports the
+ * `/changes/queue` endpoint (i.e. not `standalone-free` and route-discovered
+ * sites with Pro installed). Mock clients without `supportsChangeQueue` default
+ * to `true` to preserve existing L2/L3 queue unit tests.
+ */
+export function shouldQueueGovernanceChange(
+  client: { supportsChangeQueue?: () => boolean },
+  level: string,
+): boolean {
+  return (level === 'L2' || level === 'L3') && (client.supportsChangeQueue?.() ?? true);
+}
+
+/**
  * Execute a tool with governance enforcement.
  * 
  * - L0/L1: Executes directly
- * - L2: Automatically queues for review regardless of write_mode
- * - L3: Requires explicit consent (consent: true) to queue
+ * - L2: Automatically queues for review regardless of write_mode (when change queue is supported)
+ * - L3: Requires explicit consent (consent: true) to queue/execute
  * 
  * @param client Elementeer client
- * @param executor Function that executes the tool (for L0/L1)
+ * @param executor Function that executes the tool (for L0/L1 or standalone-free direct execution)
  * @param options Execution options
  * @returns GovernanceExecuteResult
  */
@@ -62,8 +77,8 @@ export async function executeWithGovernance(
     };
   }
 
-  // L2 always queues regardless of write_mode
-  if (level === 'L2' || level === 'L3') {
+  // L2/L3 queues when the site supports the Pro change queue
+  if (shouldQueueGovernanceChange(client, level)) {
     try {
       const change = await client.createChange({
         operation: toolName,
