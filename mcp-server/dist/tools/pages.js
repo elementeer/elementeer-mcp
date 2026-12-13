@@ -5,8 +5,16 @@ import { projectElementorData } from '../projection.js';
 import { resolvePayloadViaResource } from '../page-resource-cache.js';
 import { describeWidgetType } from '../widget-schemas.js';
 import { assertNativeWriteAllowed, EditabilityGateError } from '../editability-gate.js';
-import { formatGateErrorResult } from './editability.js';
+import { formatGateErrorResult, OperatorOverrideSchema } from './editability.js';
 import { DELIVERY_ENVIRONMENTS, DELIVERY_MODES, NativeDeliveryError } from '../native-delivery-mode.js';
+/**
+ * Project the plugin's `post_status` as `publicationStatus`. Plugins that do not
+ * return the field yield 'unknown' (never an error), so older plugins keep working.
+ */
+export function publicationStatusOf(result) {
+    const raw = result?.post_status;
+    return typeof raw === 'string' && raw.trim() !== '' ? raw : 'unknown';
+}
 export function registerPageTools(server, getClient) {
     // list_elementor_pages
     server.tool('list_elementor_pages', 'List all pages/posts built with Elementor (have _elementor_edit_mode = builder). Use this to find pages you want to extract sections or components from.', {
@@ -40,7 +48,7 @@ export function registerPageTools(server, getClient) {
             const result = await client.getPageData({ id, extract, index });
             if (projection && projection !== 'full') {
                 const projected = projectElementorData(result.elements.map((el) => el.data), projection, { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash });
-                const plaintext = JSON.stringify(projected, null, 2);
+                const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
                 const resource = resolvePayloadViaResource(projected, plaintext, projection, {
                     pageId: result.post_id ?? id,
                     post_title: result.post_title,
@@ -49,7 +57,7 @@ export function registerPageTools(server, getClient) {
                     return {
                         content: [{
                                 type: 'text',
-                                text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+                                text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
                             }],
                     };
                 }
@@ -59,7 +67,7 @@ export function registerPageTools(server, getClient) {
             return {
                 content: [{
                         type: 'text',
-                        text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\n\n${rows.join('\n')}\n\nUse extract="section" with index=N to get a specific section.`,
+                        text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\npublicationStatus: ${publicationStatusOf(result)}\n\n${rows.join('\n')}\n\nUse extract="section" with index=N to get a specific section.`,
                     }],
             };
         }
@@ -67,7 +75,7 @@ export function registerPageTools(server, getClient) {
             const result = await client.getPageData({ id, extract, index });
             if (projection && projection !== 'full' && result.element) {
                 const projected = projectElementorData([result.element], projection, { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash });
-                const plaintext = JSON.stringify(projected, null, 2);
+                const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
                 const resource = resolvePayloadViaResource(projected, plaintext, projection, {
                     pageId: result.post_id ?? id,
                     post_title: result.post_title,
@@ -76,7 +84,7 @@ export function registerPageTools(server, getClient) {
                     return {
                         content: [{
                                 type: 'text',
-                                text: `Section [${result.index}] from "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+                                text: `Section [${result.index}] from "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
                             }],
                     };
                 }
@@ -85,7 +93,7 @@ export function registerPageTools(server, getClient) {
             return {
                 content: [{
                         type: 'text',
-                        text: `Section [${result.index}] from "${result.post_title}":\n\n${JSON.stringify(result.element, null, 2)}`,
+                        text: `Section [${result.index}] from "${result.post_title}":\npublicationStatus: ${publicationStatusOf(result)}\n\n${JSON.stringify(result.element, null, 2)}`,
                     }],
             };
         }
@@ -93,7 +101,7 @@ export function registerPageTools(server, getClient) {
         const rawData = result.elementor_data ?? [];
         if (projection && projection !== 'full') {
             const projected = projectElementorData(rawData, projection, { pageId: result.post_id ?? id, post_title: result.post_title, revision: result.post_modified ?? '', content_hash: result.content_hash });
-            const plaintext = JSON.stringify(projected, null, 2);
+            const plaintext = JSON.stringify({ ...projected, publicationStatus: publicationStatusOf(result) }, null, 2);
             const resource = resolvePayloadViaResource(projected, plaintext, projection, {
                 pageId: result.post_id ?? id,
                 post_title: result.post_title,
@@ -102,7 +110,7 @@ export function registerPageTools(server, getClient) {
                 return {
                     content: [{
                             type: 'text',
-                            text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
+                            text: `Page "${result.post_title}" ${projection} projection stored as MCP resource: ${resource.uri}\npublicationStatus: ${publicationStatusOf(result)}\nUse read_mcp_resource with server "elementeer-mcp" and this URI to fetch the full payload.`,
                         }],
                 };
             }
@@ -113,7 +121,7 @@ export function registerPageTools(server, getClient) {
         return {
             content: [{
                     type: 'text',
-                    text: `Page: "${result.post_title}" (${result.element_count} top-level elements)${result.content_hash ? `\ncontent_hash: ${result.content_hash}` : ''}\n\n${JSON.stringify(rawData, null, 2)}`,
+                    text: `Page: "${result.post_title}" (${result.element_count} top-level elements)\npublicationStatus: ${publicationStatusOf(result)}${result.content_hash ? `\ncontent_hash: ${result.content_hash}` : ''}\n\n${JSON.stringify(rawData, null, 2)}`,
                 }],
         };
     });
@@ -236,14 +244,7 @@ export function registerPageTools(server, getClient) {
             .describe("Delivery mode (defaults to 'native-elementor')"),
         environment: z.enum(DELIVERY_ENVIRONMENTS).optional()
             .describe("Delivery environment (defaults to 'production')"),
-        operator_override: z.object({
-            operator: z.string().min(1),
-            reason: z.string().min(1),
-            pageId: z.union([z.number().int(), z.string().min(1)]),
-            contentHash: z.string().min(1),
-            scope: z.string().min(1),
-            createdAt: z.string().min(1),
-        }).optional().describe('Audited OperatorOverride required for bounded monolith exceptions'),
+        operator_override: OperatorOverrideSchema.optional().describe('Audited OperatorOverride required for bounded monolith exceptions; contentHash is the 64-character page content_hash (canonical form v1) of the elementor_data being written; a 32-character pre-v1 MD5 value is refused with CONTENT_HASH_STALE_FORMAT'),
     }, async ({ site_id, id, elementor_data, note, consent, mode, environment, operator_override }) => {
         try {
             assertNativeWriteAllowed({

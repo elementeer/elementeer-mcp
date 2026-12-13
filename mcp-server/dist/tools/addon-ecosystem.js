@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 /**
  * Map widget titles to functional categories.
@@ -325,6 +324,7 @@ export function registerAddonEcosystemTools(server, getClient) {
                         type: 'text',
                         text: `# Error\n\nFailed to run add‑on ecosystem wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

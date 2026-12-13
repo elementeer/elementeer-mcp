@@ -369,6 +369,7 @@ export function registerVoxelTools(server, getClient) {
                         type: 'text',
                         text: `Error running Voxel marketplace wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

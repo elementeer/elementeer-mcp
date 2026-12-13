@@ -1,6 +1,7 @@
 // @ts-nocheck
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any */
 import axios from 'axios';
+import { parseAddonsResponse, parseAddonsDetailedResponse, } from './addons-parser.js';
 export class ElementeerApiError extends Error {
     code;
     status;
@@ -10,6 +11,36 @@ export class ElementeerApiError extends Error {
         this.status = status;
         this.name = 'ElementeerApiError';
     }
+}
+const HTML_BODY_RE = /^\s*(<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>])/i;
+/** True when a response body is an HTML page (e.g. the WordPress critical-error screen). */
+function isHtmlBody(data, headers) {
+    if (typeof data !== 'string')
+        return false;
+    if (HTML_BODY_RE.test(data))
+        return true;
+    const h = headers;
+    const ct = String((typeof h?.get === 'function' ? h.get('content-type') : h?.['content-type']) ?? '');
+    return /text\/html/i.test(ct) && /<\/?[a-z][^>]*>/i.test(data);
+}
+const HTML_MARKUP_RE = /<\/?(?:p|html|head|body|div|br|a|span|h[1-6]|ul|ol|li|table|tr|td|th|strong|em|b|i|pre|code)(?:\s[^>]*)?\/?>/i;
+/**
+ * True for a JSON 5xx body whose message carries common HTML markup, as WordPress
+ * builds it from a fatal error (recovery-mode handler). Generics such as
+ * "Array<string>" or "<min and max>" are not markup.
+ */
+function isJsonHtmlError(status, data) {
+    if (status < 500 || !data || typeof data !== 'object')
+        return false;
+    const message = data.message;
+    return typeof message === 'string' && HTML_MARKUP_RE.test(message);
+}
+/** Tool error for an HTML body; never carries the HTML itself. */
+function htmlErrorFor(status, url) {
+    const where = url ? ` for ${url}` : '';
+    return new ElementeerApiError('plugin_html_error', `WordPress returned an HTML page instead of JSON${where} (HTTP ${status}). ` +
+        'This is typically a PHP fatal error (critical error screen) inside the plugin or a third-party plugin. ' +
+        'Hint: check the PHP error log or wp-content/debug.log (read_error_log), or deactivate recently changed plugins and retry.', status);
 }
 export class ElementeerClient {
     http;
@@ -46,7 +77,12 @@ export class ElementeerClient {
             return config;
         });
         // Response interceptor — normalize errors
-        this.http.interceptors.response.use((res) => res, (err) => {
+        this.http.interceptors.response.use((res) => {
+            if (isHtmlBody(res.data, res.headers)) {
+                throw htmlErrorFor(res.status, res.config?.url);
+            }
+            return res;
+        }, (err) => {
             throw this.handleError(err);
         });
     }
@@ -161,7 +197,22 @@ export class ElementeerClient {
             return new ElementeerApiError('not_found', `Network error: ${err.message}`, 0);
         }
         const { status } = err.response;
+        const body = err.response.data;
+        const isEnvelope = !!body && typeof body === 'object' &&
+            body.code === 'elementeer_exception' && typeof body.data?.exception_class === 'string';
+        if (isHtmlBody(err.response.data, err.response.headers) || (!isEnvelope && isJsonHtmlError(status, err.response.data))) {
+            return htmlErrorFor(status, err.config?.url);
+        }
         const data = err.response.data;
+        // Structured plugin envelope (C257-011): WP_Error { code, message, data: { status, route, exception_class } }.
+        // Older plugins do not send it and fall through to the existing handling below.
+        const envelope = err.response.data;
+        if (envelope && typeof envelope === 'object' &&
+            envelope.code === 'elementeer_exception' &&
+            typeof envelope.data?.exception_class === 'string') {
+            const route = typeof envelope.data.route === 'string' ? ` on ${envelope.data.route}` : '';
+            return new ElementeerApiError('elementeer_exception', `Plugin exception [elementeer_exception] ${envelope.data.exception_class}: ${String(envelope.message ?? '')} (HTTP ${status}${route})`, status);
+        }
         const code = data?.code;
         // Critical distinction: scope errors must NOT surface as "invalid key"
         if (code === 'elementeer_insufficient_scope' || code === 'auth_insufficient_scope') {
@@ -323,13 +374,19 @@ export class ElementeerClient {
         const res = await this.http.post('/library/import', params);
         return res.data;
     }
+    /**
+     * GET /addons, normalized once here. The plugin sends `{ addons, total }`
+     * (includes/Api/Addons.php); a body that does not match throws an
+     * AddonContractError naming the failing field and the keys received.
+     */
     async listActiveAddons() {
         const res = await this.http.get('/addons');
-        return res.data;
+        return parseAddonsResponse(res.data);
     }
+    /** GET /addons/detailed, normalized once here; see listActiveAddons. */
     async listActiveAddonsDetailed() {
         const res = await this.http.get('/addons/detailed');
-        return res.data;
+        return parseAddonsDetailedResponse(res.data);
     }
     // ------------------------------------------------------------------ //
     // Template data (Elementor JSON)
