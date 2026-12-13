@@ -1,0 +1,118 @@
+{
+  "_provenance": {
+    "producer": "elementeer plugin includes/Api/Translation.php::get_coverage (GET /translation/coverage)",
+    "plugin_commit": "52d738692be2ee827684c92fd35edad972c8b5ab",
+    "recorded_via": "the plugin's own tests/TranslationCoverageTest.php harness (WPML filters stubbed with Brain Monkey); response data serialized with json_encode",
+    "scenarios": {
+      "mixed": "post ids 10, 11, 12: one fully translated, one without translations, one where WPML returns no group members",
+      "unknown_only": "post id 12 only: every cell is unknown"
+    },
+    "not_live": "Not recorded against a live WPML install; it does not prove figures on the preview."
+  },
+  "mixed": {
+    "multilingual_plugin": "WPML",
+    "configured_languages": [
+      "en",
+      "de",
+      "fr"
+    ],
+    "coverage_matrix": [
+      {
+        "post_id": 10,
+        "post_title": "Home",
+        "post_type": "page",
+        "post_language": "en",
+        "translations": [
+          {
+            "language": "de",
+            "status": "translated",
+            "post_id": 20,
+            "post_title": "Startseite",
+            "last_modified": "2026-01-03"
+          },
+          {
+            "language": "fr",
+            "status": "translated",
+            "post_id": 21,
+            "post_title": "Accueil",
+            "last_modified": "2026-01-04"
+          }
+        ]
+      },
+      {
+        "post_id": 11,
+        "post_title": "About",
+        "post_type": "page",
+        "post_language": "en",
+        "translations": [
+          {
+            "language": "de",
+            "status": "missing"
+          },
+          {
+            "language": "fr",
+            "status": "missing"
+          }
+        ]
+      },
+      {
+        "post_id": 12,
+        "post_title": "Contact",
+        "post_type": "page",
+        "post_language": "en",
+        "translations": [
+          {
+            "language": "de",
+            "status": "unknown"
+          },
+          {
+            "language": "fr",
+            "status": "unknown"
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "total_posts": 3,
+      "total_translated": 2,
+      "total_missing": 2,
+      "total_outdated": 0,
+      "total_unknown": 2,
+      "coverage_percent": 50
+    }
+  },
+  "unknown_only": {
+    "multilingual_plugin": "WPML",
+    "configured_languages": [
+      "en",
+      "de",
+      "fr"
+    ],
+    "coverage_matrix": [
+      {
+        "post_id": 12,
+        "post_title": "Contact",
+        "post_type": "page",
+        "post_language": "en",
+        "translations": [
+          {
+            "language": "de",
+            "status": "unknown"
+          },
+          {
+            "language": "fr",
+            "status": "unknown"
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "total_posts": 1,
+      "total_translated": 0,
+      "total_missing": 0,
+      "total_outdated": 0,
+      "total_unknown": 2,
+      "coverage_percent": 0
+    }
+  }
+}

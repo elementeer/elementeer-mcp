@@ -188,7 +188,6 @@ export const REGISTERED_TOOL_NAMES = [
   'wizard_crocoblock',
   'detect_uae',
   'list_uae_widgets',
-  'analyze_uae_usage',
   'wizard_uae',
   'detect_powerpack',
   'list_powerpack_widgets',
@@ -1758,14 +1757,6 @@ export const TOOL_TIER_ASSIGNMENTS: ProductSurfaceAssignment[] = [
     visibility: 'public',
     kind: 'tool',
     rationale: 'Internal diagnostic wizard for Crocoblock module recommendations.',
-  },
-  {
-    id: 'analyze_uae_usage',
-    label: 'Analyze UAE usage',
-    tier: 'advanced',
-    visibility: 'public',
-    kind: 'tool',
-    rationale: 'Free should analyze usage patterns of Ultimate Addons widgets across the site.',
   },
   {
     id: 'wizard_uae',

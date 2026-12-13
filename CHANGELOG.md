@@ -5,6 +5,40 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.7] - 2026-12-13
+
+Patch release of the MCP server. It hardens the client contract with the plugin; the tool count is 285.
+
+### Added
+- **Publication status in `get_page_data`**: `get_page_data` now projects `publicationStatus` from the plugin response.
+- **Content hash transition guard**: when the plugin still reports the legacy 32-character MD5 `content_hash`, the MCP accepts it and emits the warning `CONTENT_HASH_CONTRACT_MISMATCH` instead of failing.
+- **`AddonContractError`**: when the plugin's `/addons` response does not match the expected shape, the error names the offending field and the keys received.
+
+### Changed
+- **Addon contract**: the client normalizes the plugin's `/addons` response into one shape, and `@ts-nocheck` is removed from the addon tools. `list_active_addons` (`addons.map is not a function`), `detect_uae` (`addons.find is not a function`) and `widget_census` (`detailed.filter is not a function`) no longer fail.
+- **Content hash**: for reads, the plugin's `content_hash` is used as is by `evaluate_page_editability`, `publish_page` and `set_homepage`. The MCP still computes the canonical form v1 hash itself for caller-supplied `elementor_data` and as a fallback when a plugin sends none (with a warning). `patch_composed_page` now sends the plugin's hash and works against a current plugin. `page_settings` no longer enter the gate hash, and the hash returned by `get_page_data` now works for `publish_page`.
+- **Hash format checks**: `expected_content_hash` for `publish_page` and `set_homepage`, and the operator override, accept 32 or 64 lowercase hex characters; any other form is refused with `INVALID_CONTENT_HASH_FORMAT`. A 32-character value against a plugin that declares SHA-256 returns `CONTENT_HASH_STALE_FORMAT` and asks to re-read the hash.
+- **Plugin 2.6.0**: the plugin's `content_hash` is 64 instead of 32 characters. The order in which plugin and MCP are updated does not matter, because of the MD5 transition above.
+- **Translation coverage**: `analyze_translation_coverage` shows cells the plugin cannot decide as `unknown`, never as missing. When no cell can be decided it reports "not determinable" instead of 0 percent, and an `outdated` count of 0 is no longer presented as a measurement.
+
+### Fixed
+- **Structured errors**: a plugin answer that is an HTML page (for example the WordPress fatal-error page) becomes a structured error; a JSON error whose `message` contains HTML is reported the same way. The 12 wizard catch blocks now return `isError`.
+- **`session_restore`**: it no longer reports a rollback when there were 0 snapshots to restore.
+
+### Removed
+- **`analyze_uae_usage`**: the tool is removed (registered tools: 285). `mcp-server/dist` is rebuilt and no longer contains it.
+
+### Distribution
+- `mcp-server/dist` is committed and executed by Capacium and git installs without a build; it was rebuilt from the integrated sources for this release.
+
+### Known limitations
+- `detect_uae`, `detect_happy_addons` and `detect_crocoblock` compare the adapter slugs (`ultimate-elementor`, `happy-elementor-addons`, `crocoblock-suite`) with the registry slug the plugin sends; they can report "Not detected" for a registered addon (derived from the code, not measured live).
+- `analyze_translation_coverage` cannot report `outdated` for WPML: the plugin's filter response does not carry it.
+- `update_page_data` rejects a 32-character operator override as `CONTENT_HASH_STALE_FORMAT`, also against an old plugin.
+- Error-text catch blocks without `isError` remain in the non-wizard tools (Voxel, Ally, LMS, charity, forms and others).
+- `publicationStatus` is missing from the cache-miss path and the full resource path of the page resource.
+- `cap validate capability.yaml` stays INVALID for the separate `owner`/`name` identity fields of the manifest.
+
 ## [2.5.6] - 2026-12-01
 
 ### Fixed

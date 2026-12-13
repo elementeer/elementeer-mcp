@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { assertNativeWriteAllowed, canonicalJson, computeContentHash, } from './editability-gate.js';
+import { assertNativeWriteAllowed, canonicalJson, computeContentHash, computePageContentHash, } from './editability-gate.js';
 import { elementorSettingsToResponsiveControls, parseGlobalTokenDependencies, } from './responsive-controls.js';
 import { assertWidgetControlsValid, compareSemver, } from './widget-control-validator.js';
 export class LibraryComposerError extends Error {
@@ -438,7 +438,8 @@ export async function composeLibraryPage(client, input, registry = defaultLibrar
     if (input.writeToPage !== false && typeof client.updatePageData === 'function' && typeof input.pageId === 'number') {
         await client.updatePageData(input.pageId, composedElements);
     }
-    const pageContentHash = computeContentHash(composedElements);
+    // The page content_hash the plugin will return for this page (canonical form v1, D1).
+    const pageContentHash = computePageContentHash(input.pageId, composedElements);
     const manifest = {
         schemaVersion: 'elementeer-composition-manifest/v1',
         pageId: input.pageId,
@@ -525,7 +526,7 @@ function patchTargetInTree(nodes, targetElementId, settingsPatch, installedPlugi
  */
 export async function applyGranularPatch(params) {
     const { pageId, elements, manifest, patch, client, installedPlugins } = params;
-    const previousPageContentHash = computeContentHash(elements);
+    const previousPageContentHash = params.currentPageContentHash?.contentHash ?? computePageContentHash(pageId, elements);
     if (patch.expectedPageContentHash !== previousPageContentHash) {
         throw new LibraryComposerError('STALE_PAGE_CONTENT_HASH', `Stale expectedPageContentHash '${patch.expectedPageContentHash}' for page ${String(pageId)} (current: '${previousPageContentHash}').`, {
             pageId,
@@ -549,14 +550,20 @@ export async function applyGranularPatch(params) {
         preservedElementIds.some((id, idx) => id !== originalElementIds[idx])) {
         throw new LibraryComposerError('COMPOSITION_IDEMPOTENCY_VIOLATION', 'Granular patch mutated or regenerated elementIds unexpectedly.');
     }
+    let pluginNewHash;
     if (!patch.dryRun && client?.patchWidget && typeof pageId === 'number') {
-        await client.patchWidget(pageId, patch.targetElementId, {
+        const written = await client.patchWidget(pageId, patch.targetElementId, {
             settings: patch.settingsPatch,
             content_hash: previousPageContentHash,
             dry_run: false,
         });
+        if (typeof written?.new_hash === 'string' && written.new_hash.length > 0) {
+            pluginNewHash = written.new_hash;
+        }
     }
-    const pageContentHash = computeContentHash(nextNodes);
+    // After a write the plugin's new_hash is authoritative (an older plugin returns
+    // its MD5 form, which its next write guard expects); otherwise canonical form v1.
+    const pageContentHash = pluginNewHash ?? computePageContentHash(pageId, nextNodes);
     // Refresh manifest hash and token dependencies while preserving all templateIds, slots, and elementIds
     const nextTopDepsColors = new Set();
     const nextTopDepsTypo = new Set();

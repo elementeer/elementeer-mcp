@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 /**
  * Determine if an add‑on is the Crocoblock suite.
@@ -216,6 +215,7 @@ export function registerCrocoblockAdvancedTools(server, getClient) {
                         type: 'text',
                         text: `# Error\n\nFailed to run Crocoblock wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

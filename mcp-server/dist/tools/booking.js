@@ -206,6 +206,7 @@ export function registerBookingTools(server, getClient) {
                         type: 'text',
                         text: `❌ Error running booking wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

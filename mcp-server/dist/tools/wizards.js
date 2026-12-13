@@ -44,6 +44,7 @@ export function registerModuleWizard(server, getClient, options) {
                         type: 'text',
                         text: `❌ Error running wizard: ${error instanceof Error ? error.message : String(error)}`,
                     }],
+                isError: true,
             };
         }
     });

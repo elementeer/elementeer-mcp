@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
@@ -159,37 +158,6 @@ export function registerUltimateAddonsAdvancedTools(
   getClient: (siteId?: string) => ElementeerClient,
 ): void {
   // ------------------------------------------------------------------ //
-  // analyze_uae_usage (Advanced)
-  // ------------------------------------------------------------------ //
-  server.tool(
-    'analyze_uae_usage',
-    'Scan pages for uael-* widget usage across the site.',
-    {
-      site_id: z.string().optional().describe('Site ID from config (defaults to active site)'),
-      limit: z.number().min(1).max(200).default(50).describe('Maximum number of pages to scan'),
-    },
-    async ({ site_id, limit }) => {
-      try {
-        const client = getClient(site_id);
-        // TODO: implement page scanning for uael-* widgets
-        return {
-          content: [{
-            type: 'text',
-            text: '# Ultimate Addons Usage Analysis\n\nThis feature is not yet implemented. It will scan up to ' + limit + ' pages for uael-* widget usage and report frequency.',
-          }],
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `# Error\n\nFailed to analyze UAE usage: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-        };
-      }
-    },
-  );
-
-  // ------------------------------------------------------------------ //
   // wizard_uae (Advanced)
   // ------------------------------------------------------------------ //
   server.tool(
@@ -214,6 +182,7 @@ export function registerUltimateAddonsAdvancedTools(
             type: 'text',
             text: `# Error\n\nFailed to run UAE wizard: ${error instanceof Error ? error.message : String(error)}`,
           }],
+          isError: true,
         };
       }
     },

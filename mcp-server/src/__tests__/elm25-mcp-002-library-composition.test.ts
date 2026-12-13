@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
-import { canonicalJson, computeContentHash } from '../editability-gate.js';
+import { canonicalJson, computePageContentHash } from '../editability-gate.js';
 import {
   applyGranularPatch,
   composeLibraryPage,
@@ -141,7 +141,7 @@ function createStatefulLibraryClient() {
         widget_id: widgetId,
         path: `elements.${widgetId}.settings`,
         updated: true,
-        new_hash: computeContentHash(page.elementor_data),
+        new_hash: computePageContentHash(id, page.elementor_data),
       };
     },
   };
