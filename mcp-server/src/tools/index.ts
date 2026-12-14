@@ -1,5 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient } from '../client.js';
+import {
+  assertValidToolAnnotations,
+  requireToolAnnotations,
+} from '../tool-annotations.js';
 import { registerLibraryTools } from './library.js';
 import { registerTemplateManagementTools } from './template-management.js';
 import { registerWorkflowStagingTools } from './workflow-staging.js';
@@ -155,13 +159,114 @@ const STUDIO_FUTURE_TOOL_REGISTRARS = [
   registerControlPlaneTools,
 ] as const;
 
-function registerToolSet(
+const ANNOTATION_ENFORCER_INSTALLED = Symbol.for(
+  'elementeer.mcp.toolAnnotationEnforcer',
+);
+
+type InstrumentedMcpServer = McpServer & {
+  [ANNOTATION_ENFORCER_INSTALLED]?: boolean;
+};
+
+function isSchemaCandidate(value: unknown): boolean {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if ('_def' in record || '_zod' in record || typeof record['safeParse'] === 'function') {
+    return true;
+  }
+  const entries = Object.values(record);
+  if (entries.length === 0) {
+    // Empty `{}` represents a zero-argument parameter schema in server.tool(name, desc, {}, cb).
+    return true;
+  }
+  return entries.some(
+    (entry) =>
+      typeof entry === 'object' &&
+      entry !== null &&
+      ('_def' in entry || '_zod' in entry || typeof (entry as { parse?: unknown }).parse === 'function'),
+  );
+}
+
+/**
+ * Wrap server.tool() and server.registerTool() once so every registered tool receives
+ * authoritative MCP annotations from tool-annotations.ts or explicit complete hints,
+ * and fails closed when an unannotated or incompletely annotated tool is registered.
+ */
+export function installToolAnnotationEnforcement(server: McpServer): void {
+  const target = server as InstrumentedMcpServer;
+  if (target[ANNOTATION_ENFORCER_INSTALLED]) {
+    return;
+  }
+  target[ANNOTATION_ENFORCER_INSTALLED] = true;
+
+  const originalTool = server.tool.bind(server) as (...args: unknown[]) => unknown;
+  server.tool = ((name: string, ...rest: unknown[]) => {
+    if (rest.length === 0 || typeof rest[rest.length - 1] !== 'function') {
+      return originalTool(name, ...rest);
+    }
+
+    const callback = rest[rest.length - 1];
+    let index = 0;
+    const prefix: unknown[] = [];
+
+    if (index < rest.length - 1 && typeof rest[index] === 'string') {
+      prefix.push(rest[index]);
+      index += 1;
+    }
+
+    const middle = rest.slice(index, rest.length - 1);
+
+    if (middle.length === 0) {
+      const annotations = requireToolAnnotations(name);
+      return originalTool(name, ...prefix, annotations, callback);
+    }
+
+    if (middle.length === 1) {
+      const arg = middle[0];
+      if (isSchemaCandidate(arg)) {
+        const annotations = requireToolAnnotations(name);
+        return originalTool(name, ...prefix, arg, annotations, callback);
+      }
+      const validated = assertValidToolAnnotations(name, arg);
+      return originalTool(name, ...prefix, validated, callback);
+    }
+
+    const schema = middle[0];
+    const validated = assertValidToolAnnotations(name, middle[1]);
+    return originalTool(name, ...prefix, schema, validated, callback);
+  }) as McpServer['tool'];
+
+  if (typeof server.registerTool === 'function') {
+    const originalRegisterTool = server.registerTool.bind(server) as (
+      name: string,
+      config: Record<string, unknown>,
+      cb: unknown,
+    ) => unknown;
+
+    server.registerTool = ((
+      name: string,
+      config: Record<string, unknown>,
+      cb: unknown,
+    ) => {
+      const annotations =
+        config.annotations !== undefined
+          ? assertValidToolAnnotations(name, config.annotations)
+          : requireToolAnnotations(name);
+
+      return originalRegisterTool(name, { ...config, annotations }, cb);
+    }) as McpServer['registerTool'];
+  }
+}
+
+export function registerToolSet(
   registrars: ReadonlyArray<
     (server: McpServer, getClient: (siteId?: string) => ElementeerClient) => void
   >,
   server: McpServer,
   getClient: (siteId?: string) => ElementeerClient,
 ): void {
+  installToolAnnotationEnforcement(server);
   for (const registerTools of registrars) {
     registerTools(server, getClient);
   }
