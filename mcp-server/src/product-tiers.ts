@@ -296,6 +296,9 @@ export const REGISTERED_TOOL_NAMES = [
   'move_widget',
   'clone_widget',
   'request_screenshot',
+  // Constant-size addon gateway (GW-005)
+  'discover_addon_tools',
+  'invoke_addon_tool',
 ] as const;
 
 export type RegisteredToolName = (typeof REGISTERED_TOOL_NAMES)[number];
@@ -2165,6 +2168,22 @@ export const TOOL_TIER_ASSIGNMENTS: ProductSurfaceAssignment[] = [
     kind: 'tool',
     rationale: 'Registered in Free (render tools) to render a page through the configured bridge and cache the screenshot resource.',
   },
+  {
+    id: 'discover_addon_tools',
+    label: 'Discover registered addon tools',
+    tier: 'free',
+    visibility: 'public',
+    kind: 'tool',
+    rationale: 'Constant-size gateway discovery tool listing active addon descriptors, risk levels, and MCP annotations without growing tools/list.',
+  },
+  {
+    id: 'invoke_addon_tool',
+    label: 'Invoke registered addon tool',
+    tier: 'free',
+    visibility: 'public',
+    kind: 'tool',
+    rationale: 'Constant-size gateway execution router enforcing addon route isolation, addon-gateway:invoke scope, L1 direct, L2 queue, and L3 owner-gated policy.',
+  },
 ];
 
 const GOVERNANCE_LEVEL_OVERRIDES: Record<string, GovernanceLevel> = {
@@ -2195,6 +2214,7 @@ const GOVERNANCE_LEVEL_OVERRIDES: Record<string, GovernanceLevel> = {
   'verify_tool_registration': 'L0',
   'site_protected': 'L0',
   'mass_export': 'L0',
+  'discover_addon_tools': 'L0',
   // L2 - Impactful writes and state transitions
   'set_global_colors': 'L2',
   'set_global_typography': 'L2',
@@ -2236,6 +2256,7 @@ const GOVERNANCE_LEVEL_OVERRIDES: Record<string, GovernanceLevel> = {
   'update_amelia_appointment': 'L2',
   'review_change': 'L2',
   'apply_change': 'L2',
+  'invoke_addon_tool': 'L2',
   'promote_environment': 'L2',
   'update_template_with_versioning': 'L2',
   'restore_template_version': 'L2',

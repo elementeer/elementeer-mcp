@@ -7,6 +7,8 @@ export interface SiteConfig {
   apiKey: string;
   activationMode?: ActivationMode;
   default?: boolean;
+  /** Explicitly opt in to queuing destructive L3 addon gateway calls (D3). */
+  allowAddonL3?: boolean;
 }
 
 export interface ElementeerIntegrations {

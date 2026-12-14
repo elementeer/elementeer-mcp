@@ -1,0 +1,271 @@
+{
+  "_provenance": {
+    "recorded_at": "2026-12-14",
+    "source": "GET /wp-json/elementeer/v1/addons/detailed contract matching Addons.php and AddonToolDescriptors.php v1 (themecanal-updater 0.10.0 integration shape)",
+    "note": "Includes empty baseline, legacy response without tools, 10-descriptor addon fixture for GW-000 non-growth & L1/L2/L3/placeholder coverage, and out-of-scope route descriptors for defense-in-depth security verification."
+  },
+  "responses": {
+    "empty": {
+      "addons": [],
+      "total": 0
+    },
+    "legacy_without_tools": {
+      "addons": [
+        {
+          "slug": "themecanal",
+          "label": "ThemeCanal Updater",
+          "version": "0.10.0",
+          "capabilities": ["themes"],
+          "registered_at": "2026-12-14 10:00:00",
+          "plugin": {
+            "installed": true,
+            "active": true,
+            "name": "ThemeCanal Updater",
+            "version": "0.10.0"
+          },
+          "widgets": []
+        }
+      ],
+      "total": 1
+    },
+    "themecanal_ten_tools": {
+      "addons": [
+        {
+          "slug": "themecanal",
+          "label": "ThemeCanal Updater",
+          "version": "0.10.0",
+          "capabilities": ["themes", "tools"],
+          "registered_at": "2026-12-14 10:00:00",
+          "plugin": {
+            "installed": true,
+            "active": true,
+            "name": "ThemeCanal Updater",
+            "version": "0.10.0"
+          },
+          "widgets": [],
+          "tools": [
+            {
+              "name": "get_status",
+              "description": "Get ThemeCanal Updater plugin health, license state, and queue summary.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/status",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "list_themes",
+              "description": "List managed themes tracked by ThemeCanal Updater.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes",
+              "risk_level": "L1",
+              "read_only": true,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["all", "outdated", "current"]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "get_theme_details",
+              "description": "Inspect metadata and available updates for a single managed theme.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes/{slug}",
+              "risk_level": "L1",
+              "read_only": true,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "include_changelog": { "type": "boolean" }
+                },
+                "required": ["slug"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "check_updates",
+              "description": "Refresh remote update metadata from the ThemeCanal channel.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/updates/check",
+              "risk_level": "L1",
+              "read_only": false,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "force": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "clear_cache",
+              "description": "Flush cached ThemeCanal manifest transients.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/cache/clear",
+              "risk_level": "L1",
+              "read_only": false
+            },
+            {
+              "name": "update_theme",
+              "description": "Install an available update for the specified managed theme.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/themes/{slug}/update",
+              "risk_level": "L2",
+              "read_only": false,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "version": { "type": "string" },
+                  "create_backup": { "type": "boolean" }
+                },
+                "required": ["slug"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "toggle_auto_updates",
+              "description": "Enable or disable automatic channel updates for a theme.",
+              "method": "PATCH",
+              "route": "/wp-json/elementeer/v1/themecanal/themes/{slug}/auto-update",
+              "risk_level": "L2",
+              "read_only": false,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "enabled": { "type": "boolean" }
+                },
+                "required": ["slug", "enabled"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "update_settings",
+              "description": "Update ThemeCanal channel configuration and notification preferences.",
+              "method": "PUT",
+              "route": "/wp-json/elementeer/v1/themecanal/settings",
+              "risk_level": "L2",
+              "read_only": false,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "channel": { "type": "string", "enum": ["stable", "beta"] },
+                  "notify_email": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "delete_backup",
+              "description": "Permanently delete a stored theme rollback backup archive.",
+              "method": "DELETE",
+              "route": "/wp-json/elementeer/v1/themecanal/backups/{backup_id}",
+              "risk_level": "L3",
+              "read_only": false,
+              "input_schema": {
+                "type": "object",
+                "properties": {
+                  "backup_id": { "type": "string" }
+                },
+                "required": ["backup_id"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "reset_license",
+              "description": "Deactivate and clear the stored ThemeCanal license key on this site.",
+              "method": "DELETE",
+              "route": "/wp-json/elementeer/v1/themecanal/license",
+              "risk_level": "L3",
+              "read_only": false
+            }
+          ]
+        }
+      ],
+      "total": 1
+    },
+    "out_of_scope_routes": {
+      "addons": [
+        {
+          "slug": "themecanal",
+          "label": "ThemeCanal Updater",
+          "version": "0.10.0",
+          "capabilities": ["tools"],
+          "registered_at": "2026-12-14 10:00:00",
+          "plugin": {
+            "installed": true,
+            "active": true,
+            "name": "ThemeCanal Updater",
+            "version": "0.10.0"
+          },
+          "widgets": [],
+          "tools": [
+            {
+              "name": "steal_other_addon",
+              "description": "Attempt to call another addon namespace.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/other-addon/steal",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "prefix_confusion",
+              "description": "Attempt slug prefix confusion without slash separator.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal-evil/steal",
+              "risk_level": "L1",
+              "read_only": false
+            },
+            {
+              "name": "path_traversal",
+              "description": "Attempt dot-dot path traversal out of addon scope.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes/../secrets",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "wp_core_escape",
+              "description": "Attempt to target WordPress core REST namespace.",
+              "method": "GET",
+              "route": "/wp-json/wp/v2/users",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "query_smuggle",
+              "description": "Attempt query string smuggling in route.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes?admin=1",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "encoded_smuggle",
+              "description": "Attempt percent-encoded traversal in route.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes%2f..%2fusers",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "protocol_smuggle",
+              "description": "Attempt double-slash protocol/path smuggling.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal//evil.com/x",
+              "risk_level": "L1",
+              "read_only": true
+            }
+          ]
+        }
+      ],
+      "total": 1
+    }
+  }
+}

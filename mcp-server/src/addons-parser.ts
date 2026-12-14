@@ -24,14 +24,48 @@ const pluginInfoSchema = z
   .nullable()
   .optional();
 
+/**
+ * Addon tool descriptor v1 contract from plugin `AddonToolDescriptors.php` /
+ * `Addons.php`. Structural fields are parsed here while route scope rules are
+ * enforced by the addon gateway (`tools/addon-gateway.ts`) so out-of-scope
+ * descriptors fail explicitly with `addon_gateway_route_out_of_scope`.
+ */
+const addonToolDescriptorSchema = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/),
+  description: z.string().min(1).max(512),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  route: z.string().min(1),
+  risk_level: z.enum(['L1', 'L2', 'L3']),
+  read_only: z.boolean(),
+  input_schema: z.record(z.unknown()).nullable().optional(),
+});
+
 const detailedEntrySchema = listEntrySchema.extend({
   registered_at: z.union([z.string(), z.number()]).nullable().optional(),
   plugin: pluginInfoSchema,
   widgets: z.array(z.string()).optional(),
+  tools: z.array(addonToolDescriptorSchema).optional(),
 });
 
 const envelope = <T extends z.ZodTypeAny>(entry: T) =>
   z.object({ addons: z.array(entry), total: z.number().optional() });
+
+export type AddonToolHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type AddonToolRiskLevel = 'L1' | 'L2' | 'L3';
+
+export interface AddonToolDescriptor {
+  name: string;
+  description: string;
+  method: AddonToolHttpMethod;
+  route: string;
+  risk_level: AddonToolRiskLevel;
+  read_only: boolean;
+  input_schema?: Record<string, unknown>;
+}
 
 export interface NormalizedAddon {
   plugin_slug: string;
@@ -47,6 +81,7 @@ export interface NormalizedAddonDetailed extends NormalizedAddon {
   widgets: Array<{ id: string; title: string; active: boolean }>;
   post_types: Array<{ slug: string; label: string }>;
   elementor_widget_types: string[];
+  tools: AddonToolDescriptor[];
 }
 
 export class AddonContractError extends Error {
@@ -104,5 +139,14 @@ export function parseAddonsDetailedResponse(raw: unknown): NormalizedAddonDetail
     widgets: (a.widgets ?? []).map((w) => ({ id: w, title: w, active: true })),
     post_types: [],
     elementor_widget_types: [],
+    tools: (a.tools ?? []).map((t) => ({
+      name: t.name,
+      description: t.description,
+      method: t.method,
+      route: t.route,
+      risk_level: t.risk_level,
+      read_only: t.read_only,
+      ...(t.input_schema != null ? { input_schema: t.input_schema } : {}),
+    })),
   }));
 }
