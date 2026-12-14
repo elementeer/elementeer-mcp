@@ -137,14 +137,19 @@ afterEach(async () => {
   }
 });
 
+const GW005_GATEWAY_TOOLS = new Set([
+  'discover_addon_tools',
+  'invoke_addon_tool',
+]);
+
 describe('GW-003: Native MCP tool annotations', () => {
-  it('registers all 285 native tools with complete boolean MCP annotations in tools/list', async () => {
+  it('registers all 287 native tools with complete boolean MCP annotations in tools/list', async () => {
     const server = new McpServer({ name: 'elementeer-mcp', version: '0.0.0-test' });
     activeServers.push(server);
     toolsIndex.registerAllTools(server, makeMockGetClient());
 
     const listed = await listToolsInMemory(server);
-    expect(listed).toHaveLength(285);
+    expect(listed).toHaveLength(287);
 
     const missingOrIncomplete = listed
       .filter((tool) => !hasCompleteBooleanAnnotations(tool))
@@ -153,7 +158,7 @@ describe('GW-003: Native MCP tool annotations', () => {
     expect(missingOrIncomplete).toEqual([]);
   });
 
-  it('closes register B3 by assigning tiers and governance levels to all 285 tools', async () => {
+  it('closes register B3 by assigning tiers and governance levels to all 287 tools', async () => {
     const server = new McpServer({ name: 'elementeer-mcp', version: '0.0.0-test' });
     activeServers.push(server);
     toolsIndex.registerAllTools(server, makeMockGetClient());
@@ -369,7 +374,7 @@ describe('GW-003: Native MCP tool annotations', () => {
     });
   });
 
-  it('keeps tool names, descriptions, and inputSchemas byte-identical to the 2.5.7 base build', async () => {
+  it('keeps all 285 base tool names, descriptions, and inputSchemas byte-identical to the 2.5.7 base build', async () => {
     const baseReport = await measureToolsListFootprint({
       serverEntry: builtServerEntry,
       cwd: mcpServerDir,
@@ -384,10 +389,14 @@ describe('GW-003: Native MCP tool annotations', () => {
     toolsIndex.registerAllTools(server, makeMockGetClient());
     const currentTools = await listToolsInMemory(server);
 
-    expect(currentTools).toHaveLength(baseTools.length);
+    expect(currentTools).toHaveLength(baseTools.length + GW005_GATEWAY_TOOLS.size);
+    expect(currentTools).toHaveLength(287);
+
+    const currentBaseTools = currentTools.filter((tool) => !GW005_GATEWAY_TOOLS.has(tool.name));
+    expect(currentBaseTools).toHaveLength(baseTools.length);
 
     const baseByName = new Map(baseTools.map((tool) => [tool.name, tool]));
-    for (const currentTool of currentTools) {
+    for (const currentTool of currentBaseTools) {
       const baseTool = baseByName.get(currentTool.name);
       expect(baseTool, `Unexpected tool "${currentTool.name}"`).toBeDefined();
 
@@ -405,7 +414,7 @@ describe('GW-003: Native MCP tool annotations', () => {
       expect(currentCore, `Schema/description drift for "${currentTool.name}"`).toBe(baseCore);
     }
 
-    // Registration order also stays byte-identical
-    expect(currentTools.map((tool) => tool.name)).toEqual(baseTools.map((tool) => tool.name));
+    // Registration order of the 285 base tools also stays byte-identical
+    expect(currentBaseTools.map((tool) => tool.name)).toEqual(baseTools.map((tool) => tool.name));
   });
 });

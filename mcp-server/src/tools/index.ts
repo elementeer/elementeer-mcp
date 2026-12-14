@@ -11,6 +11,7 @@ import { registerIntelligenceCompositionTools } from './intelligence-composition
 import { registerPermissionsManagementTools } from './permissions-management.js';
 import { registerContentTools } from './content.js';
 import { registerAddonTools } from './addons.js';
+import { registerAddonGatewayTools } from './addon-gateway.js';
 import { registerEssentialAddonsFreeTools, registerEssentialAddonsAdvancedTools } from './essential-addons.js';
 import { registerUltimateAddonsFreeTools, registerUltimateAddonsAdvancedTools } from './ultimate-addons.js';
 import { registerCrocoblockFreeTools, registerCrocoblockAdvancedTools } from './crocoblock.js';
@@ -81,6 +82,7 @@ const FREE_TOOL_REGISTRARS = [
   registerOrganizationTools,
   registerSiteTools,
   registerAddonTools,
+  registerAddonGatewayTools,
   registerEssentialAddonsFreeTools,
   registerUltimateAddonsFreeTools,
   registerCrocoblockFreeTools,
@@ -308,3 +310,5 @@ export function registerAllTools(
     registerStudioFutureTools(server, getClient);
   }
 }
+
+export { registerAddonGatewayTools };
