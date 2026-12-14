@@ -71,9 +71,10 @@ import { registerRenderTools } from './render.js';
 import { registerEditabilityTools } from './editability.js';
 import { registerLibraryCompositionTools } from './library-composition.js';
 
-interface ToolRegistrationOptions {
+export interface ToolRegistrationOptions {
   includeAdvanced?: boolean;
   includeStudioFuture?: boolean;
+  includeAddonGateway?: boolean;
 }
 
 const FREE_TOOL_REGISTRARS = [
@@ -277,8 +278,13 @@ export function registerToolSet(
 export function registerFreeTools(
   server: McpServer,
   getClient: (siteId?: string) => ElementeerClient,
+  options: Pick<ToolRegistrationOptions, 'includeAddonGateway'> = {},
 ): void {
-  registerToolSet(FREE_TOOL_REGISTRARS, server, getClient);
+  const includeAddonGateway = options.includeAddonGateway ?? true;
+  const registrars = includeAddonGateway
+    ? FREE_TOOL_REGISTRARS
+    : FREE_TOOL_REGISTRARS.filter((registrar) => registrar !== registerAddonGatewayTools);
+  registerToolSet(registrars, server, getClient);
 }
 
 export function registerAdvancedTools(
@@ -300,7 +306,9 @@ export function registerAllTools(
   getClient: (siteId?: string) => ElementeerClient,
   options: ToolRegistrationOptions = {},
 ): void {
-  registerFreeTools(server, getClient);
+  registerFreeTools(server, getClient, {
+    includeAddonGateway: options.includeAddonGateway,
+  });
 
   if (options.includeAdvanced ?? true) {
     registerAdvancedTools(server, getClient);
