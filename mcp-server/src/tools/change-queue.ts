@@ -16,6 +16,7 @@ import {
   assertPublishOrHomepageAllowed,
   defaultEditabilityGateStore,
 } from '../editability-gate.js';
+import { executeApprovedAddonGatewayChange } from './addon-gateway.js';
 
 function normalizeElementorData(value: unknown): unknown[] {
   const parsed = typeof value === 'string' ? JSON.parse(value) : value;
@@ -29,7 +30,15 @@ function normalizeElementorData(value: unknown): unknown[] {
 // Operation executor map
 // Maps operation names to client method calls using the stored params.
 // ------------------------------------------------------------------ //
-type Executor = (client: ElementeerClient, params: Record<string, unknown>) => Promise<unknown>;
+type ExecutorContext = {
+  siteId?: string;
+};
+
+type Executor = (
+  client: ElementeerClient,
+  params: Record<string, unknown>,
+  context?: ExecutorContext,
+) => Promise<unknown>;
 
 const OPERATION_EXECUTORS: Record<string, Executor> = {
   set_global_colors: (c, p) =>
@@ -195,9 +204,14 @@ const OPERATION_EXECUTORS: Record<string, Executor> = {
     c.deleteTerm({ taxonomy: p['taxonomy'] as string, id: p['id'] as number, force: p['force'] as boolean | undefined }),
   delete_media: (c, p) =>
     c.deleteMedia(p['id'] as number, p['force'] as boolean | undefined),
+  // Constant-size addon gateway (L2/L3)
+  addon_gateway_invoke: (c, p, ctx) =>
+    executeApprovedAddonGatewayChange(c, p, ctx),
 };
 
-const SUPPORTED_OPERATIONS = Object.keys(OPERATION_EXECUTORS).join(', ');
+const SUPPORTED_OPERATIONS = Object.keys(OPERATION_EXECUTORS)
+  .filter((op) => op !== 'addon_gateway_invoke')
+  .join(', ');
 
 // ------------------------------------------------------------------ //
 // Display helper
@@ -250,7 +264,7 @@ export function registerChangeQueueTools(
                      .describe('Explicit consent required for L3 operations. Must be true if governance level is L3.'),
     },
     async ({ operation, params: _params, note: _note, before_state: _before_state, site_id: _site_id, consent: _consent }) => {
-      if (!OPERATION_EXECUTORS[operation]) {
+      if (!OPERATION_EXECUTORS[operation] || operation === 'addon_gateway_invoke') {
         return {
           content: [{
             type: 'text' as const,
@@ -471,7 +485,7 @@ export function registerChangeQueueTools(
 
       let result: unknown;
       try {
-        result = await executor(client, change.params);
+        result = await executor(client, change.params, { siteId: site_id });
       } catch (e) {
         return {
           content: [{

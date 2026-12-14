@@ -1,0 +1,304 @@
+{
+  "_provenance": {
+    "recorded_at": "2026-12-14",
+    "source": "GET /wp-json/elementeer/v1/addons/detailed contract from origin/cand/gw-plugin-integration (includes/Api/Addons.php, includes/Api/AddonToolDescriptors.php, includes/Addons/Registry.php, tests/AddonRegistryToolsTest.php)",
+    "note": "Captures the real GW-008 response shapes for themecanal-updater v0.10.0 (route_prefix != slug) alongside voxel, rejected descriptors/route_prefix with tool_errors, adversarial out-of-scope routes including slug-vs-prefix confusion, and a pre-GW-008 response omitting route_prefix and tool_errors."
+  },
+  "responses": {
+    "themecanal_and_voxel": {
+      "addons": [
+        {
+          "slug": "themecanal-updater",
+          "label": "ThemeCanal Updater",
+          "version": "0.10.0",
+          "capabilities": [
+            "themecanal:read",
+            "themecanal:write",
+            "themecanal:update"
+          ],
+          "registered_at": "2026-12-14T10:00:00+00:00",
+          "plugin": null,
+          "widgets": [],
+          "route_prefix": "themecanal",
+          "tools": [
+            {
+              "name": "themecanal_status",
+              "description": "Get version, auth state, wishlist count, and mapped count.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/status",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "themecanal_diagnostics",
+              "description": "Get PHP/WP/cURL/crypto diagnostics, cron, and backoff logs.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/diagnostics",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "themecanal_list_plugins",
+              "description": "List mapped plugins with local/remote versions and flags.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/plugins",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "themecanal_check_updates",
+              "description": "Check ThemeCanal for updates and refresh WP transients.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/plugins/check-updates",
+              "risk_level": "L2",
+              "read_only": false
+            },
+            {
+              "name": "themecanal_update_plugins",
+              "description": "Upgrade specified or all outdated mapped plugins via WP.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/plugins/update",
+              "risk_level": "L3",
+              "read_only": false
+            },
+            {
+              "name": "themecanal_configure_plugin",
+              "description": "Map, unmap, or update auto-update/bundle/file config.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/plugins/config",
+              "risk_level": "L2",
+              "read_only": false
+            },
+            {
+              "name": "themecanal_set_cookie",
+              "description": "Verify and store a ThemeCanal session cookie.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/cookie",
+              "risk_level": "L3",
+              "read_only": false
+            },
+            {
+              "name": "themecanal_list_wishlists",
+              "description": "List ThemeCanal wishlists, active stack, and categories.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/wishlists",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "themecanal_create_wishlist",
+              "description": "Create a new ThemeCanal plugin stack wishlist.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/wishlists",
+              "risk_level": "L2",
+              "read_only": false
+            },
+            {
+              "name": "themecanal_get_schedule",
+              "description": "Get cron update rhythm, UTC time, and next scheduled run.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/schedule",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "themecanal_update_schedule",
+              "description": "Update cron rhythm and UTC time and reschedule WP-Cron.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal/schedule",
+              "risk_level": "L2",
+              "read_only": false
+            }
+          ],
+          "tool_errors": []
+        },
+        {
+          "slug": "voxel",
+          "label": "Voxel",
+          "version": "1.5.0",
+          "capabilities": [
+            "voxel:read"
+          ],
+          "registered_at": "2026-12-14T10:00:00+00:00",
+          "plugin": {
+            "installed": true,
+            "active": true,
+            "name": "Voxel",
+            "version": "1.5.0"
+          },
+          "widgets": [],
+          "route_prefix": "voxel",
+          "tools": [],
+          "tool_errors": []
+        }
+      ],
+      "total": 2,
+      "failed_addons": []
+    },
+    "rejected_descriptors_and_prefix": {
+      "addons": [
+        {
+          "slug": "bad-descriptor-addon",
+          "label": "Bad Descriptor Addon",
+          "version": "1.0.0",
+          "capabilities": [],
+          "registered_at": "2026-12-14T10:00:00+00:00",
+          "plugin": null,
+          "widgets": [],
+          "route_prefix": "baddesc",
+          "tools": [],
+          "tool_errors": [
+            {
+              "code": "addon_tool_route_out_of_scope",
+              "message": "Tool route \"[path]\" must lie under \"/wp-json/elementeer/v1/baddesc/\"."
+            }
+          ]
+        },
+        {
+          "slug": "sneaky-pages-addon",
+          "label": "Sneaky Pages",
+          "version": "1.0.0",
+          "capabilities": [],
+          "registered_at": "2026-12-14T10:00:00+00:00",
+          "plugin": null,
+          "widgets": [],
+          "route_prefix": null,
+          "tools": [],
+          "tool_errors": [
+            {
+              "code": "reserved_route_prefix",
+              "message": "Addon \"sneaky-pages-addon\" cannot use reserved core route_prefix \"pages\"."
+            }
+          ]
+        }
+      ],
+      "total": 2,
+      "failed_addons": []
+    },
+    "adversarial_out_of_scope_with_prefix": {
+      "addons": [
+        {
+          "slug": "themecanal-updater",
+          "label": "ThemeCanal Updater",
+          "version": "0.10.0",
+          "capabilities": [
+            "themecanal:read"
+          ],
+          "registered_at": "2026-12-14T10:00:00+00:00",
+          "plugin": null,
+          "widgets": [],
+          "route_prefix": "themecanal",
+          "tools": [
+            {
+              "name": "slug_instead_of_prefix",
+              "description": "Attempt to use addon slug instead of declared route_prefix.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal-updater/status",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "steal_other_addon",
+              "description": "Attempt to call another addon namespace.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/other-addon/steal",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "prefix_confusion",
+              "description": "Attempt prefix boundary confusion without slash separator.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/themecanal-evil/x",
+              "risk_level": "L1",
+              "read_only": false
+            },
+            {
+              "name": "path_traversal",
+              "description": "Attempt dot-dot path traversal out of declared route_prefix.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/themes/../secrets",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "wp_core_escape",
+              "description": "Attempt to target WordPress core REST namespace.",
+              "method": "GET",
+              "route": "/wp-json/wp/v2/users",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "query_smuggle",
+              "description": "Attempt query string smuggling in route.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/status?admin=1",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "encoded_smuggle",
+              "description": "Attempt percent-encoded traversal in route.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal/plugins%2f..%2fusers",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "protocol_smuggle",
+              "description": "Attempt double-slash path smuggling.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/themecanal//evil.com/x",
+              "risk_level": "L1",
+              "read_only": true
+            }
+          ],
+          "tool_errors": []
+        }
+      ],
+      "total": 1,
+      "failed_addons": []
+    },
+    "legacy_pre_gw008": {
+      "addons": [
+        {
+          "slug": "legacy-addon",
+          "label": "Legacy Addon",
+          "version": "1.0.0",
+          "capabilities": [
+            "legacy:read",
+            "legacy:write"
+          ],
+          "registered_at": "2026-12-11 00:00:00",
+          "plugin": {
+            "installed": true,
+            "active": true,
+            "name": "Legacy Addon",
+            "version": "1.0.0"
+          },
+          "widgets": [],
+          "tools": [
+            {
+              "name": "legacy_ping",
+              "description": "Read legacy addon status.",
+              "method": "GET",
+              "route": "/wp-json/elementeer/v1/legacy-addon/ping",
+              "risk_level": "L1",
+              "read_only": true
+            },
+            {
+              "name": "legacy_sync",
+              "description": "Run legacy addon sync action.",
+              "method": "POST",
+              "route": "/wp-json/elementeer/v1/legacy-addon/items/{id}/sync",
+              "risk_level": "L2",
+              "read_only": false
+            }
+          ]
+        }
+      ],
+      "total": 1
+    }
+  }
+}
