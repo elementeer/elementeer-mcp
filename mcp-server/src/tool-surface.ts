@@ -903,7 +903,11 @@ async function promoteSelectedAddons(
         continue;
       }
 
-      const routeCheck = validateAddonRoute(addonEntry.plugin_slug, descriptor.route);
+      const routeCheck = validateAddonRoute(
+        addonEntry.route_prefix,
+        descriptor.route,
+        addonEntry.plugin_slug,
+      );
       if (!routeCheck.ok) {
         options.warn(
           `[Elem] Warning: skipping promoted addon tool "${slug}.${descriptor.name}" (${routeCheck.code}: ${routeCheck.message}).\n`,
