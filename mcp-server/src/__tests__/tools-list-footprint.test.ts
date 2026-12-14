@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildServerLaunchSpec,
   computeToolsListFootprint,
@@ -14,6 +16,52 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const mcpServerDir = path.resolve(__dirname, '..', '..');
 const builtServerEntry = path.join(mcpServerDir, 'dist', 'index.js');
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+function createPaginatedMockServerScript(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gw000-paginated-mock-'));
+  tempDirs.push(dir);
+  const scriptPath = path.join(dir, 'mock-mcp.mjs');
+  const script = [
+    "import readline from 'node:readline';",
+    "const args = process.argv.slice(2);",
+    "const surfaceArg = args.find((a) => a.startsWith('--tool-surface=')) ?? '';",
+    "const surface = surfaceArg ? surfaceArg.split('=')[1] : (process.env.ELEMENTEER_TOOL_SURFACE || 'flat');",
+    "const pages = {",
+    "  first: {",
+    "    tools: [{ name: 'discover_tools', description: 'Surface ' + surface, inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }],",
+    "    nextCursor: 'page-2',",
+    "  },",
+    "  'page-2': {",
+    "    tools: [{ name: 'invoke_tool', description: 'Invoke on ' + surface, inputSchema: { type: 'object' } }],",
+    "  },",
+    "};",
+    "const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });",
+    "rl.on('line', (line) => {",
+    "  if (!line.trim()) return;",
+    "  const msg = JSON.parse(line);",
+    "  if (msg.method === 'initialize') {",
+    "    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mock-mcp', version: '1.0.0' } } }) + '\\n');",
+    "  } else if (msg.method === 'tools/list') {",
+    "    const cursor = msg.params?.cursor;",
+    "    const payload = cursor ? pages[cursor] : pages.first;",
+    "    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: payload }) + '\\n');",
+    "  }",
+    "});",
+  ].join('\n');
+  fs.writeFileSync(scriptPath, script, 'utf-8');
+  return scriptPath;
+}
 
 describe('tools-list-footprint baseline harness', () => {
   it('measures the built MCP server over stdio and pins the 2.5.7 flat baseline', async () => {
@@ -118,5 +166,24 @@ describe('tools-list-footprint baseline harness', () => {
       chars: sizes[2],
     });
     expect(report.annotatedToolCount).toBe(1);
+  });
+
+  it('paginates tools/list across nextCursor responses over stdio', async () => {
+    const mockServerEntry = createPaginatedMockServerScript();
+    const report = await measureToolsListFootprint({
+      serverEntry: mockServerEntry,
+      toolSurface: 'meta',
+      includeTools: true,
+    });
+
+    expect(report.surface).toBe('meta');
+    expect(report.pages).toBe(2);
+    expect(report.toolCount).toBe(2);
+    expect(report.annotatedToolCount).toBe(1);
+    expect(report.tools?.map((tool) => tool.name)).toEqual([
+      'discover_tools',
+      'invoke_tool',
+    ]);
+    expect(report.tools?.[0]?.description).toBe('Surface meta');
   });
 });
