@@ -46,6 +46,33 @@ const SEGMENT_LITERAL_RE = /^[a-zA-Z0-9_.:-]+$/;
 const CONTROL_OR_WHITESPACE_RE = /[\x00-\x1f\x7f\s]/;
 const FORBIDDEN_ROUTE_SUBSTRINGS = ['..', '://', '//', '\\', '?', '#', '%', '@'] as const;
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const RESERVED_ROUTE_PREFIXES = new Set([
+  'templates',
+  'addons',
+  'theme-builder',
+  'pages',
+  'translation',
+  'ally',
+  'lms',
+  'charity',
+  'booking',
+  'site',
+  'menus',
+  'menu-items',
+  'menu-locations',
+  'posts',
+  'taxonomies',
+  'terms',
+  'post-types',
+  'media',
+  'stack-bootstrap',
+  'diagnostics',
+  'plugin-stack-context',
+  'changes',
+  'native-builder',
+  'wp-json',
+  'elementeer',
+]);
 const VALID_HTTP_METHODS = new Set<AddonToolHttpMethod>([
   'GET',
   'POST',
@@ -64,13 +91,19 @@ interface ToolTextResult {
   isError?: true;
 }
 
+export interface RouteOutOfScopeFailure {
+  ok: false;
+  code: typeof ADDON_GATEWAY_ERROR_CODES.ROUTE_OUT_OF_SCOPE;
+  message: string;
+}
+
+export type ValidateAddonRoutePrefixResult =
+  | { ok: true; routePrefix: string }
+  | RouteOutOfScopeFailure;
+
 export type ValidateAddonRouteResult =
   | { ok: true; relativePath: string }
-  | {
-      ok: false;
-      code: typeof ADDON_GATEWAY_ERROR_CODES.ROUTE_OUT_OF_SCOPE;
-      message: string;
-    };
+  | RouteOutOfScopeFailure;
 
 export type ResolveAddonRouteResult =
   | {
@@ -93,11 +126,11 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isValidAddonSlug(slug: string): boolean {
-  return ADDON_SLUG_RE.test(slug);
+function isValidAddonSlug(slug: unknown): slug is string {
+  return typeof slug === 'string' && ADDON_SLUG_RE.test(slug);
 }
 
-function routeOutOfScope(message: string): ValidateAddonRouteResult {
+function routeOutOfScope(message: string): RouteOutOfScopeFailure {
   return {
     ok: false,
     code: ADDON_GATEWAY_ERROR_CODES.ROUTE_OUT_OF_SCOPE,
@@ -141,15 +174,7 @@ function gatewaySuccess(payload: Record<string, unknown>): ToolTextResult {
   };
 }
 
-/**
- * Validate an addon route (or route template) against the strict
- * `AddonToolDescriptors.php` namespace, character, and segment allowlist.
- */
-export function validateAddonRoute(slug: string, route: string): ValidateAddonRouteResult {
-  if (!isValidAddonSlug(slug)) {
-    return routeOutOfScope(`Invalid addon slug "${slug}" for route validation.`);
-  }
-
+function validateRouteTokens(route: string): RouteOutOfScopeFailure | null {
   if (typeof route !== 'string' || route.length === 0 || route.length > MAX_ROUTE_LENGTH) {
     return routeOutOfScope(
       `Route must be a non-empty string up to ${MAX_ROUTE_LENGTH} characters.`,
@@ -166,7 +191,55 @@ export function validateAddonRoute(slug: string, route: string): ValidateAddonRo
     }
   }
 
-  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${slug}/`;
+  return null;
+}
+
+/**
+ * Validate an addon's declared `route_prefix` against slug safety and core
+ * reserved route prefixes (`voxel` is reserved exclusively for addon `voxel`).
+ */
+export function validateAddonRoutePrefix(
+  routePrefix: string | null | undefined,
+  addonSlug?: string,
+): ValidateAddonRoutePrefixResult {
+  if (!isValidAddonSlug(routePrefix)) {
+    return routeOutOfScope(
+      `Invalid or null addon route_prefix "${String(routePrefix)}" for route validation.`,
+    );
+  }
+
+  if (
+    RESERVED_ROUTE_PREFIXES.has(routePrefix) ||
+    (routePrefix === 'voxel' && addonSlug !== undefined && addonSlug !== 'voxel')
+  ) {
+    return routeOutOfScope(
+      `Reserved core route_prefix "${routePrefix}" is not permitted for addon "${addonSlug ?? routePrefix}".`,
+    );
+  }
+
+  return { ok: true, routePrefix };
+}
+
+/**
+ * Validate an addon route (or route template) against the strict
+ * `AddonToolDescriptors.php` namespace, character, and segment allowlist.
+ */
+export function validateAddonRoute(
+  routePrefix: string | null | undefined,
+  route: string,
+  addonSlug?: string,
+): ValidateAddonRouteResult {
+  const prefixCheck = validateAddonRoutePrefix(routePrefix, addonSlug);
+  if (!prefixCheck.ok) {
+    return prefixCheck;
+  }
+
+  const tokenError = validateRouteTokens(route);
+  if (tokenError) {
+    return tokenError;
+  }
+
+  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${prefixCheck.routePrefix}/`;
   if (!route.startsWith(requiredPrefix)) {
     return routeOutOfScope(
       `Route "${route}" is outside the required addon scope "${requiredPrefix}".`,
@@ -198,20 +271,21 @@ export function validateAddonRoute(slug: string, route: string): ValidateAddonRo
 
 /**
  * Validate a route template, safely substitute `{param}` placeholders,
- * re-validate the resolved route under `/wp-json/elementeer/v1/<slug>/`,
+ * re-validate the resolved route under `/wp-json/elementeer/v1/<route_prefix>/`,
  * and separate remaining request arguments.
  */
 export function resolveAddonRoute(
-  slug: string,
+  routePrefix: string | null | undefined,
   routeTemplate: string,
   args: Record<string, unknown>,
+  addonSlug?: string,
 ): ResolveAddonRouteResult {
-  const templateCheck = validateAddonRoute(slug, routeTemplate);
+  const templateCheck = validateAddonRoute(routePrefix, routeTemplate, addonSlug);
   if (!templateCheck.ok) {
     return templateCheck;
   }
 
-  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${slug}/`;
+  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${routePrefix}/`;
   const templateSegments = routeTemplate.slice(requiredPrefix.length).split('/');
   const resolvedSegments: string[] = [];
   const consumedSet = new Set<string>();
@@ -283,7 +357,7 @@ export function resolveAddonRoute(
     };
   }
 
-  const resolvedCheck = validateAddonRoute(slug, resolvedRoute);
+  const resolvedCheck = validateAddonRoute(routePrefix, resolvedRoute, addonSlug);
   if (!resolvedCheck.ok) {
     return resolvedCheck;
   }
@@ -323,11 +397,12 @@ export function deriveAddonToolAnnotations(
  * segments must match a single valid non-placeholder literal segment.
  */
 export function doesResolvedRouteMatchTemplate(
-  slug: string,
+  routePrefix: string | null | undefined,
   routeTemplate: string,
   resolvedRoute: string,
+  addonSlug?: string,
 ): { ok: true } | { ok: false; message: string } {
-  const templateCheck = validateAddonRoute(slug, routeTemplate);
+  const templateCheck = validateAddonRoute(routePrefix, routeTemplate, addonSlug);
   if (!templateCheck.ok) {
     return { ok: false, message: templateCheck.message };
   }
@@ -339,12 +414,12 @@ export function doesResolvedRouteMatchTemplate(
     };
   }
 
-  const resolvedCheck = validateAddonRoute(slug, resolvedRoute);
+  const resolvedCheck = validateAddonRoute(routePrefix, resolvedRoute, addonSlug);
   if (!resolvedCheck.ok) {
     return { ok: false, message: resolvedCheck.message };
   }
 
-  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${slug}/`;
+  const requiredPrefix = `${REST_NAMESPACE_PREFIX}/${routePrefix}/`;
   const templateSegments = routeTemplate.slice(requiredPrefix.length).split('/');
   const resolvedSegments = resolvedRoute.slice(requiredPrefix.length).split('/');
 
@@ -546,9 +621,14 @@ export async function executeApprovedAddonGatewayChange(
     );
   }
 
-  const routeCheck = validateAddonRoute(addon, route);
-  if (!routeCheck.ok) {
-    throw new Error(`${routeCheck.code}: ${routeCheck.message}`);
+  const routeTokenError = validateRouteTokens(route);
+  if (routeTokenError) {
+    throw new Error(`${routeTokenError.code}: ${routeTokenError.message}`);
+  }
+  if (!route.startsWith(`${REST_NAMESPACE_PREFIX}/`)) {
+    throw new Error(
+      `${ADDON_GATEWAY_ERROR_CODES.ROUTE_OUT_OF_SCOPE}: Route "${route}" must lie under "${REST_NAMESPACE_PREFIX}/".`,
+    );
   }
 
   const storedRiskLevel = params['risk_level'];
@@ -564,14 +644,23 @@ export async function executeApprovedAddonGatewayChange(
 
   const targetSiteId = resolveAuthoritativeTargetSiteId(params['site_id'], context);
 
-  // Re-validate against live addon descriptors to prevent stale/tampered routes,
-  // methods, or downgraded risk levels from executing via apply_change.
+  // Re-validate against live addon descriptors and declared route_prefix to prevent
+  // stale/tampered routes, methods, or downgraded risk levels from executing via apply_change.
   const detailedAddons = await client.listActiveAddonsDetailed();
   const addonEntry = detailedAddons.find((entry) => entry.plugin_slug === addon);
   if (!addonEntry) {
     throw new Error(
       `${ADDON_GATEWAY_ERROR_CODES.UNKNOWN_ADDON}: Addon "${addon}" is no longer registered in /addons/detailed.`,
     );
+  }
+
+  const routeCheck = validateAddonRoute(
+    addonEntry.route_prefix,
+    route,
+    addonEntry.plugin_slug,
+  );
+  if (!routeCheck.ok) {
+    throw new Error(`${routeCheck.code}: ${routeCheck.message}`);
   }
 
   const descriptor = addonEntry.tools.find((entry) => entry.name === tool);
@@ -587,7 +676,12 @@ export async function executeApprovedAddonGatewayChange(
     );
   }
 
-  const templateMatch = doesResolvedRouteMatchTemplate(addon, descriptor.route, route);
+  const templateMatch = doesResolvedRouteMatchTemplate(
+    addonEntry.route_prefix,
+    descriptor.route,
+    route,
+    addonEntry.plugin_slug,
+  );
   if (!templateMatch.ok) {
     throw new Error(`${ADDON_GATEWAY_ERROR_CODES.ROUTE_OUT_OF_SCOPE}: ${templateMatch.message}`);
   }
@@ -697,6 +791,7 @@ export function registerAddonGatewayTools(
         entry.tools.map((descriptor) => ({
           addon: entry.plugin_slug,
           addon_name: entry.plugin_name,
+          route_prefix: entry.route_prefix,
           name: descriptor.name,
           description: descriptor.description,
           method: descriptor.method,
@@ -710,11 +805,21 @@ export function registerAddonGatewayTools(
         })),
       );
 
+      const toolErrors = matchingAddons
+        .filter((entry) => entry.tool_errors.length > 0)
+        .map((entry) => ({
+          addon: entry.plugin_slug,
+          addon_name: entry.plugin_name,
+          route_prefix: entry.route_prefix,
+          errors: entry.tool_errors,
+        }));
+
       return gatewaySuccess({
         ...(addon ? { addon_filter: addon } : {}),
         total_addons: matchingAddons.length,
         total_tools: tools.length,
         tools,
+        tool_errors: toolErrors,
       });
     },
   );
@@ -784,6 +889,21 @@ export function registerAddonGatewayTools(
         );
       }
 
+      const prefixCheck = validateAddonRoutePrefix(
+        addonEntry.route_prefix,
+        addonEntry.plugin_slug,
+      );
+      if (!prefixCheck.ok) {
+        return gatewayError(prefixCheck.code, prefixCheck.message, {
+          addon: addonEntry.plugin_slug,
+          route_prefix: addonEntry.route_prefix,
+          tool,
+          ...(addonEntry.tool_errors.length > 0
+            ? { tool_errors: addonEntry.tool_errors }
+            : {}),
+        });
+      }
+
       const descriptor = addonEntry.tools.find((entry) => entry.name === tool);
       if (!descriptor) {
         return gatewayError(
@@ -804,11 +924,17 @@ export function registerAddonGatewayTools(
       const annotations = deriveAddonToolAnnotations(descriptor);
       const rawArgs = isPlainRecord(toolArgs) ? toolArgs : {};
 
-      // Enforce route prefix and parameter sanitization BEFORE scope lookup or any execution call.
-      const resolved = resolveAddonRoute(addonEntry.plugin_slug, descriptor.route, rawArgs);
+      // Enforce declared route_prefix and parameter sanitization BEFORE scope lookup or any execution call.
+      const resolved = resolveAddonRoute(
+        addonEntry.route_prefix,
+        descriptor.route,
+        rawArgs,
+        addonEntry.plugin_slug,
+      );
       if (!resolved.ok) {
         return gatewayError(resolved.code, resolved.message, {
           addon: addonEntry.plugin_slug,
+          route_prefix: addonEntry.route_prefix,
           tool: descriptor.name,
           route: descriptor.route,
           risk_level: descriptor.risk_level,

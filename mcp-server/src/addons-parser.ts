@@ -44,11 +44,18 @@ const addonToolDescriptorSchema = z.object({
   input_schema: z.record(z.unknown()).nullable().optional(),
 });
 
+const addonToolErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+
 const detailedEntrySchema = listEntrySchema.extend({
   registered_at: z.union([z.string(), z.number()]).nullable().optional(),
   plugin: pluginInfoSchema,
   widgets: z.array(z.string()).optional(),
+  route_prefix: z.string().nullable().optional(),
   tools: z.array(addonToolDescriptorSchema).optional(),
+  tool_errors: z.array(addonToolErrorSchema).optional(),
 });
 
 const envelope = <T extends z.ZodTypeAny>(entry: T) =>
@@ -56,6 +63,11 @@ const envelope = <T extends z.ZodTypeAny>(entry: T) =>
 
 export type AddonToolHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type AddonToolRiskLevel = 'L1' | 'L2' | 'L3';
+
+export interface AddonToolError {
+  code: string;
+  message: string;
+}
 
 export interface AddonToolDescriptor {
   name: string;
@@ -81,7 +93,9 @@ export interface NormalizedAddonDetailed extends NormalizedAddon {
   widgets: Array<{ id: string; title: string; active: boolean }>;
   post_types: Array<{ slug: string; label: string }>;
   elementor_widget_types: string[];
+  route_prefix: string | null;
   tools: AddonToolDescriptor[];
+  tool_errors: AddonToolError[];
 }
 
 export class AddonContractError extends Error {
@@ -139,6 +153,8 @@ export function parseAddonsDetailedResponse(raw: unknown): NormalizedAddonDetail
     widgets: (a.widgets ?? []).map((w) => ({ id: w, title: w, active: true })),
     post_types: [],
     elementor_widget_types: [],
+    // Default route_prefix to slug only when absent (pre-GW-008); preserve null to fail closed.
+    route_prefix: a.route_prefix === undefined ? a.slug : a.route_prefix,
     tools: (a.tools ?? []).map((t) => ({
       name: t.name,
       description: t.description,
@@ -147,6 +163,10 @@ export function parseAddonsDetailedResponse(raw: unknown): NormalizedAddonDetail
       risk_level: t.risk_level,
       read_only: t.read_only,
       ...(t.input_schema != null ? { input_schema: t.input_schema } : {}),
+    })),
+    tool_errors: (a.tool_errors ?? []).map((e) => ({
+      code: e.code,
+      message: e.message,
     })),
   }));
 }
