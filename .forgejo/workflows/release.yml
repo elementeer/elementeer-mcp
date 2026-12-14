@@ -1,13 +1,15 @@
 name: Release
 on:
+  # One trigger per tag. A tag push also fires a `create` event, so listing both
+  # started two runs for one tag (v2.5.7: runs on tasks 42711 and 42712 attached
+  # the asset within the same second and the push run got a 404 from the GitHub
+  # asset upload). `push` is kept; a tag made without a push is backfilled
+  # through workflow_dispatch below.
   push:
     tags:
       - 'v*'
-  create:
-    tags:
-      - 'v*'
   # A manual dispatch backfills an existing tag (A1): the same job runs, but
-  # against the tag named here instead of the pushed/created ref. The input is
+  # against the tag named here instead of the pushed ref. The input is
   # required and is validated against the v* pattern in pre-build's first step,
   # then proven to exist on origin, before any release object is touched.
   workflow_dispatch:
@@ -16,6 +18,14 @@ on:
         description: 'Existing release tag to run for (e.g. v2.4.3)'
         required: true
         type: string
+
+# Runs for the same tag queue instead of racing on the release object and its
+# assets. A queued run is never cancelled: it finds the finished attach and
+# converges. The key is the dispatch input on a backfill and the pushed ref
+# otherwise, so a backfill of a tag serializes with a run for that same tag.
+concurrency:
+  group: release-${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   pre-build:
@@ -33,7 +43,7 @@ jobs:
       # The dispatch input is a gate, checked before anything is checked out or
       # published: it must match the release tag pattern v* (release.tag_pattern
       # in .ops.yaml), so a value outside it never reaches checkout. On a tag
-      # push or tag create this step is skipped (the trigger filter already
+      # tag push this step is skipped (the trigger filter already
       # bounds the ref), leaving those runs byte-identical to before.
       - name: Validate the release tag pattern before any publish
         if: github.event_name == 'workflow_dispatch'
@@ -50,7 +60,7 @@ jobs:
               ;;
           esac
           echo "release tag pattern validated: $TAG_NAME"
-      # Checkout the ref the run is for: on a tag push or tag create that is the
+      # Checkout the ref the run is for: on a tag push that is the
       # triggering ref (github.ref, actions/checkout's own default, so those
       # runs are unchanged); on a manual dispatch it is the tag named in the
       # input. Both resolve to the tagged commit, so a backfill builds from
@@ -62,7 +72,7 @@ jobs:
       # Prove a dispatched tag exists on origin after checkout: the checked-out
       # ref must resolve to a tag ref there. A dispatch naming a tag that is not
       # on origin fails with a named error before pre-build's gates or
-      # post-build's attach run. Skipped for tag push/create, which are already
+      # post-build's attach run. Skipped for tag push, which are already
       # for a tag that exists.
       - name: Verify the release tag exists on origin
         if: github.event_name == 'workflow_dispatch'
@@ -87,7 +97,7 @@ jobs:
       # (v2.4.3's scripts/release-check.sh still reads the tag from GITHUB_REF,
       # a branch on a dispatch, and requires the tag to be absent — run 48598).
       # On a dispatch, overlay the gate script from the default branch so the
-      # gate understands a backfill of an existing tag. A tag push or create
+      # gate understands a backfill of an existing tag. A tag push
       # leaves the tree as checked out.
       - name: Use the default branch release gate on a manual dispatch
         if: github.event_name == 'workflow_dispatch'
@@ -106,7 +116,7 @@ jobs:
       # The gate reads the tag from RELEASE_TAG on a manual dispatch (not from
       # GITHUB_REF, which is the default branch there) and keeps the version-sync
       # comparison against it; the not-exists and newer-than checks are skipped
-      # for a backfill of an existing tag. On a tag push or create the input is
+      # for a backfill of an existing tag. On a tag push the input is
       # empty and the script derives the tag from GITHUB_REF exactly as before.
       - name: Pre-build quality gate
         env:
@@ -122,7 +132,7 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm git bash curl jq python3 python3-venv
       # Same ref the pre-build job checked out: the triggering ref on a tag
-      # push or create (github.ref, the checkout default, unchanged), the input
+      # tag push (github.ref, the checkout default, unchanged), the input
       # tag on a manual dispatch. The package built below is therefore the
       # tagged tree, and the attach step publishes under the same tag on both
       # forges.
@@ -140,7 +150,7 @@ jobs:
           cd mcp-server && npm run build
       # Same overlay as the pre-build job: the tag tree carries the old gate, so
       # on a dispatch the fixed script is taken from the default branch; a tag
-      # push or create leaves the tree as checked out.
+      # tag push leaves the tree as checked out.
       - name: Use the default branch release gate on a manual dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -156,7 +166,7 @@ jobs:
           fi
           echo "using scripts/release-check.sh from $DEFAULT_BRANCH ($(git rev-parse --short FETCH_HEAD))"
       # Same tag source as the pre-build gate: the dispatch input on a manual
-      # dispatch, GITHUB_REF on a tag push or create (where the input is empty).
+      # dispatch, GITHUB_REF on a tag push (where the input is empty).
       - name: Post-build quality gate
         env:
           RELEASE_TAG: "${{ github.event.inputs.tag || '' }}"
@@ -228,7 +238,7 @@ jobs:
       # dispatch, overlay .ops.yaml from the default branch (fetched, not the tag
       # tree) so release.name_template, the release block, destinations and
       # forge_hosts are present. The tgz packaged above is still the tag tree's
-      # build (D2); a tag push or create leaves the tree as checked out.
+      # build (D2); a tag push leaves the tree as checked out.
       - name: Use the default branch .ops.yaml on a manual dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
