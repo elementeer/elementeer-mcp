@@ -80,6 +80,17 @@ Edit `~/.elementeer/config.json`:
 
 ## Tools
 
+### Tool surface (2.6.0)
+
+By default `tools/list` returns four meta tools instead of the full tool list: `discover_tools`, `invoke_tool`, `discover_addon_tools` and `invoke_addon_tool`. Every tool below stays reachable through `discover_tools` and `invoke_tool`, and the addon gateway reaches the tools that active addons declare (read-only tools run directly, writes go through the change queue, destructive calls need `ELEMENTEER_ALLOW_ADDON_L3`).
+
+| Setting | Effect |
+|---|---|
+| `--tool-surface=flat` or `ELEMENTEER_TOOL_SURFACE=flat` | Lists every tool directly, as before 2.6.0 |
+| `--promote-addons=<slug>` or `ELEMENTEER_PROMOTE_ADDONS` | Lists that addon's tools directly in `tools/list` |
+
+The addon gateway needs plugin 2.7.0 or later.
+
 ### Template Library
 
 | Tool | Capability |
