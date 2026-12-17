@@ -5,6 +5,21 @@ All notable changes to Elementeer MCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-18
+
+Minor release of the MCP server. It adds the addon gateway and changes the default tool surface: `tools/list` now returns four meta tools instead of the 285 native tools. Pair it with plugin 2.7.0.
+
+### Added
+- **Meta tool surface (default)**: `tools/list` returns `discover_tools`, `invoke_tool`, `discover_addon_tools` and `invoke_addon_tool` (4,206 characters measured over stdio, against 215,217 for the flat list). Every native tool stays reachable through `discover_tools` and `invoke_tool`.
+- **Addon gateway**: `discover_addon_tools` lists the tools that active addons declare through the plugin, and `invoke_addon_tool` calls one of them. The surface size does not grow with the number of addons. Read-only tools run directly (L1), writes go through the change queue (L2, needs an activation mode other than `standalone-free`), and destructive calls (L3) are refused unless `ELEMENTEER_ALLOW_ADDON_L3` is set. Calls need the new `addon-gateway:invoke` scope.
+- **Addon promotion**: `--promote-addons=<slug>` or `ELEMENTEER_PROMOTE_ADDONS` lists an addon's tools directly in `tools/list`.
+- **Tool annotations**: every native tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
+- **Footprint harness**: a stdio test measures `tools/list` size and pins the 2.5.7 flat baseline; the surface decision is recorded in `docs/architecture/ADR-progressive-disclosure-surface.md`.
+
+### Changed
+- **Default surface**: clients that read the full tool list at start-up now see the four meta tools. `--tool-surface=flat` or `ELEMENTEER_TOOL_SURFACE=flat` restores the previous flat list.
+- **Route prefix**: the gateway calls addon tools under the `route_prefix` that the addon declares, and reports the plugin's `tool_errors` per addon instead of dropping them.
+
 ## [2.5.7] - 2026-12-13
 
 Patch release of the MCP server. It hardens the client contract with the plugin; the tool count is 285.
