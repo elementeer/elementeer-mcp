@@ -15,6 +15,7 @@ import {
 } from '../product-tiers.js';
 import { measureToolsListFootprint, type ListedMcpTool } from '../tools-list-footprint.js';
 import * as toolsIndex from '../tools/index.js';
+import { loadFlatBaseline257 } from './fixtures/load-flat-baseline-2-5-7.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -375,11 +376,7 @@ describe('GW-003: Native MCP tool annotations', () => {
   });
 
   it('keeps all 285 base tool names, descriptions, and inputSchemas byte-identical to the 2.5.7 base build', async () => {
-    const baseReport = await measureToolsListFootprint({
-      serverEntry: builtServerEntry,
-      cwd: mcpServerDir,
-      includeTools: true,
-    });
+    const baseReport = loadFlatBaseline257();
 
     expect(baseReport.toolCount).toBe(285);
     const baseTools = baseReport.tools ?? [];

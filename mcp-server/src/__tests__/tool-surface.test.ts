@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementeerClient, QueuedChange, SiteInfo } from '../client.js';
 import { parseAddonsDetailedResponse } from '../addons-parser.js';
+import { loadFlatBaseline257 } from './fixtures/load-flat-baseline-2-5-7.js';
 import {
   computeToolsListFootprint,
   measureToolsListFootprint,
@@ -20,7 +21,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const mcpServerDir = path.resolve(__dirname, '..', '..');
 const repoRoot = path.resolve(mcpServerDir, '..');
-const baselineBuiltEntry = path.join(mcpServerDir, 'dist', 'index.js');
 
 interface AddonDescriptorFixture {
   responses: {
@@ -730,11 +730,7 @@ describe('GW-006: Progressive disclosure tool surface', () => {
 
   it('maintains byte-identical flat parity for all 285 core native tools vs GW-000 baseline', async () => {
     const mod = await importToolSurfaceModule();
-    const baseline = await measureToolsListFootprint({
-      serverEntry: baselineBuiltEntry,
-      cwd: mcpServerDir,
-      includeTools: true,
-    });
+    const baseline = loadFlatBaseline257();
     expect(baseline.toolCount).toBe(285);
 
     const mock = makeMockClient();

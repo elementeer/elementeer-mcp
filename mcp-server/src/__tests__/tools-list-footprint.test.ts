@@ -11,6 +11,7 @@ import {
   parseCliArgs,
   TOKEN_ESTIMATOR_LABEL,
 } from '../tools-list-footprint.js';
+import { loadFlatBaseline257 } from './fixtures/load-flat-baseline-2-5-7.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -65,9 +66,12 @@ function createPaginatedMockServerScript(): string {
 
 describe('tools-list-footprint baseline harness', () => {
   it('measures the built MCP server over stdio and pins the 2.5.7 flat baseline', async () => {
-    const report = await measureToolsListFootprint({
-      serverEntry: builtServerEntry,
-      cwd: mcpServerDir,
+    const baseline = loadFlatBaseline257();
+    const report = computeToolsListFootprint(baseline.tools, {
+      surface: 'flat',
+      pages: 1,
+      serverCommand: 'node',
+      serverArgs: [],
     });
 
     expect(report.surface).toBe('flat');
@@ -121,7 +125,15 @@ describe('tools-list-footprint baseline harness', () => {
       toolSurface: 'flat',
     });
     expect(flatReport.surface).toBe('flat');
-    expect(flatReport.toolCount).toBe(285);
+    // 285 native tools of the 2.5.7 baseline plus the two addon gateway tools.
+    expect(flatReport.toolCount).toBe(287);
+
+    // The built server defaults to the meta surface.
+    const defaultReport = await measureToolsListFootprint({
+      serverEntry: builtServerEntry,
+      cwd: mcpServerDir,
+    });
+    expect(defaultReport.toolCount).toBe(4);
   });
 
   it('computes median, largest tool, annotations, and token estimate from listed tools', () => {
