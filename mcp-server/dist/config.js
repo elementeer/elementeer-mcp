@@ -95,6 +95,65 @@ export function setDefaultSite(siteId) {
     });
     saveConfig(config);
 }
+function isPlainRecord(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function readConfigIfExists() {
+    const configPath = getConfigPath();
+    if (!fs.existsSync(configPath)) {
+        return undefined;
+    }
+    const raw = fs.readFileSync(configPath, 'utf-8');
+    let parsed;
+    try {
+        parsed = JSON.parse(raw);
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new Error(`Invalid JSON in config at ${configPath}: ${message}`);
+    }
+    return isPlainRecord(parsed) ? parsed : undefined;
+}
+function selectActiveSiteFromList(sites, siteId) {
+    if (siteId) {
+        return sites.find((s) => s.id === siteId);
+    }
+    return sites.find((s) => s.default) ?? sites[0];
+}
+/**
+ * Resolve optional tool-surface settings (`toolSurface`, `promoteAddons`) from config.json
+ * without creating an example config file or crashing when config.json does not exist.
+ */
+export function getSurfaceConfig(siteId) {
+    const parsed = readConfigIfExists();
+    if (!parsed) {
+        return {};
+    }
+    const sites = Array.isArray(parsed['sites'])
+        ? parsed['sites'].filter(isPlainRecord)
+        : [];
+    const activeSite = sites.length > 0
+        ? selectActiveSiteFromList(sites, siteId)
+        : undefined;
+    const toolSurface = parsed['toolSurface'] !== undefined ? parsed['toolSurface'] : activeSite?.['toolSurface'];
+    const promoteAddons = parsed['promoteAddons'] !== undefined ? parsed['promoteAddons'] : activeSite?.['promoteAddons'];
+    return {
+        ...(toolSurface !== undefined ? { toolSurface } : {}),
+        ...(promoteAddons !== undefined ? { promoteAddons } : {}),
+    };
+}
+/**
+ * Return the active site configuration if config.json exists and defines at least one site,
+ * or undefined without writing an example config file when missing.
+ */
+export function getActiveSiteOptional(siteId) {
+    const parsed = readConfigIfExists();
+    if (!parsed || !Array.isArray(parsed['sites']) || parsed['sites'].length === 0) {
+        return undefined;
+    }
+    const sites = parsed['sites'];
+    return selectActiveSiteFromList(sites, siteId);
+}
 export function getIntegrations() {
     try {
         const config = loadConfig();

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GOVERNANCE_LEVELS } from '../product-tiers.js';
 import { QueueV2 } from '../queue-v2.js';
 import { assertNativeWriteAllowed, assertPublishOrHomepageAllowed, defaultEditabilityGateStore, } from '../editability-gate.js';
+import { executeApprovedAddonGatewayChange } from './addon-gateway.js';
 function normalizeElementorData(value) {
     const parsed = typeof value === 'string' ? JSON.parse(value) : value;
     if (!Array.isArray(parsed)) {
@@ -141,8 +142,12 @@ const OPERATION_EXECUTORS = {
     delete_menu_item: (c, p) => c.deleteMenuItem(p['id']),
     delete_term: (c, p) => c.deleteTerm({ taxonomy: p['taxonomy'], id: p['id'], force: p['force'] }),
     delete_media: (c, p) => c.deleteMedia(p['id'], p['force']),
+    // Constant-size addon gateway (L2/L3)
+    addon_gateway_invoke: (c, p, ctx) => executeApprovedAddonGatewayChange(c, p, ctx),
 };
-const SUPPORTED_OPERATIONS = Object.keys(OPERATION_EXECUTORS).join(', ');
+const SUPPORTED_OPERATIONS = Object.keys(OPERATION_EXECUTORS)
+    .filter((op) => op !== 'addon_gateway_invoke')
+    .join(', ');
 // ------------------------------------------------------------------ //
 // Display helper
 // ------------------------------------------------------------------ //
@@ -188,7 +193,7 @@ export function registerChangeQueueTools(server, getClient) {
         consent: z.boolean().optional()
             .describe('Explicit consent required for L3 operations. Must be true if governance level is L3.'),
     }, async ({ operation, params: _params, note: _note, before_state: _before_state, site_id: _site_id, consent: _consent }) => {
-        if (!OPERATION_EXECUTORS[operation]) {
+        if (!OPERATION_EXECUTORS[operation] || operation === 'addon_gateway_invoke') {
             return {
                 content: [{
                         type: 'text',
@@ -374,7 +379,7 @@ export function registerChangeQueueTools(server, getClient) {
         }
         let result;
         try {
-            result = await executor(client, change.params);
+            result = await executor(client, change.params, { siteId: site_id });
         }
         catch (e) {
             return {

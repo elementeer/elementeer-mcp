@@ -388,6 +388,76 @@ export class ElementeerClient {
         const res = await this.http.get('/addons/detailed');
         return parseAddonsDetailedResponse(res.data);
     }
+    /**
+     * Invoke a validated addon route under `/wp-json/elementeer/v1/<addon-slug>/...`.
+     * Strips the leading `/wp-json/elementeer/v1` prefix so `this.http` (whose
+     * baseURL already ends with `/wp-json/elementeer/v1`) preserves auth and
+     * active session headers, and forwards `X-Elementeer-Required-Scope`.
+     */
+    async invokeAddonRoute(input) {
+        if (typeof input.route !== 'string' ||
+            input.route.length === 0 ||
+            input.route.length > 256 ||
+            !/^\/wp-json\/elementeer\/v1\/[a-z0-9][a-z0-9_-]{0,63}\/.+/.test(input.route) ||
+            input.route.includes('..') ||
+            input.route.includes('://') ||
+            input.route.includes('//') ||
+            /[?#%\\@\x00-\x1f\x7f\s]/.test(input.route)) {
+            throw new Error(`Refusing invalid addon route in client.invokeAddonRoute: "${String(input.route)}"`);
+        }
+        const relativePath = input.route.slice('/wp-json/elementeer/v1'.length);
+        const segments = relativePath.split('/').slice(2);
+        if (!relativePath.startsWith('/') ||
+            relativePath.startsWith('//') ||
+            segments.length === 0 ||
+            segments.some((seg) => seg.length === 0 ||
+                seg === '.' ||
+                seg === '..' ||
+                !/^[a-zA-Z0-9_.:-]+$/.test(seg))) {
+            throw new Error(`Refusing invalid addon route in client.invokeAddonRoute: "${input.route}"`);
+        }
+        const headers = {
+            'X-Elementeer-Required-Scope': 'addon-gateway:invoke',
+        };
+        switch (input.method) {
+            case 'GET': {
+                const res = await this.http.get(relativePath, {
+                    ...(input.params !== undefined ? { params: input.params } : {}),
+                    headers,
+                });
+                return res.data;
+            }
+            case 'DELETE': {
+                const res = await this.http.delete(relativePath, {
+                    ...(input.params !== undefined ? { params: input.params } : {}),
+                    ...(input.data !== undefined ? { data: input.data } : {}),
+                    headers,
+                });
+                return res.data;
+            }
+            case 'POST': {
+                const res = await this.http.post(relativePath, input.data, {
+                    ...(input.params !== undefined ? { params: input.params } : {}),
+                    headers,
+                });
+                return res.data;
+            }
+            case 'PUT': {
+                const res = await this.http.put(relativePath, input.data, {
+                    ...(input.params !== undefined ? { params: input.params } : {}),
+                    headers,
+                });
+                return res.data;
+            }
+            case 'PATCH': {
+                const res = await this.http.patch(relativePath, input.data, {
+                    ...(input.params !== undefined ? { params: input.params } : {}),
+                    headers,
+                });
+                return res.data;
+            }
+        }
+    }
     // ------------------------------------------------------------------ //
     // Template data (Elementor JSON)
     // ------------------------------------------------------------------ //

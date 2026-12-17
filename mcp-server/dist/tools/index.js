@@ -1,3 +1,4 @@
+import { assertValidToolAnnotations, requireToolAnnotations, } from '../tool-annotations.js';
 import { registerLibraryTools } from './library.js';
 import { registerTemplateManagementTools } from './template-management.js';
 import { registerWorkflowStagingTools } from './workflow-staging.js';
@@ -5,6 +6,7 @@ import { registerIntelligenceCompositionTools } from './intelligence-composition
 import { registerPermissionsManagementTools } from './permissions-management.js';
 import { registerContentTools } from './content.js';
 import { registerAddonTools } from './addons.js';
+import { registerAddonGatewayTools } from './addon-gateway.js';
 import { registerEssentialAddonsFreeTools, registerEssentialAddonsAdvancedTools } from './essential-addons.js';
 import { registerUltimateAddonsFreeTools, registerUltimateAddonsAdvancedTools } from './ultimate-addons.js';
 import { registerCrocoblockFreeTools, registerCrocoblockAdvancedTools } from './crocoblock.js';
@@ -66,6 +68,7 @@ const FREE_TOOL_REGISTRARS = [
     registerOrganizationTools,
     registerSiteTools,
     registerAddonTools,
+    registerAddonGatewayTools,
     registerEssentialAddonsFreeTools,
     registerUltimateAddonsFreeTools,
     registerCrocoblockFreeTools,
@@ -141,13 +144,87 @@ const ADVANCED_TOOL_REGISTRARS = [
 const STUDIO_FUTURE_TOOL_REGISTRARS = [
     registerControlPlaneTools,
 ];
-function registerToolSet(registrars, server, getClient) {
+const ANNOTATION_ENFORCER_INSTALLED = Symbol.for('elementeer.mcp.toolAnnotationEnforcer');
+function isSchemaCandidate(value) {
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+    const record = value;
+    if ('_def' in record || '_zod' in record || typeof record['safeParse'] === 'function') {
+        return true;
+    }
+    const entries = Object.values(record);
+    if (entries.length === 0) {
+        // Empty `{}` represents a zero-argument parameter schema in server.tool(name, desc, {}, cb).
+        return true;
+    }
+    return entries.some((entry) => typeof entry === 'object' &&
+        entry !== null &&
+        ('_def' in entry || '_zod' in entry || typeof entry.parse === 'function'));
+}
+/**
+ * Wrap server.tool() and server.registerTool() once so every registered tool receives
+ * authoritative MCP annotations from tool-annotations.ts or explicit complete hints,
+ * and fails closed when an unannotated or incompletely annotated tool is registered.
+ */
+export function installToolAnnotationEnforcement(server) {
+    const target = server;
+    if (target[ANNOTATION_ENFORCER_INSTALLED]) {
+        return;
+    }
+    target[ANNOTATION_ENFORCER_INSTALLED] = true;
+    const originalTool = server.tool.bind(server);
+    server.tool = ((name, ...rest) => {
+        if (rest.length === 0 || typeof rest[rest.length - 1] !== 'function') {
+            return originalTool(name, ...rest);
+        }
+        const callback = rest[rest.length - 1];
+        let index = 0;
+        const prefix = [];
+        if (index < rest.length - 1 && typeof rest[index] === 'string') {
+            prefix.push(rest[index]);
+            index += 1;
+        }
+        const middle = rest.slice(index, rest.length - 1);
+        if (middle.length === 0) {
+            const annotations = requireToolAnnotations(name);
+            return originalTool(name, ...prefix, annotations, callback);
+        }
+        if (middle.length === 1) {
+            const arg = middle[0];
+            if (isSchemaCandidate(arg)) {
+                const annotations = requireToolAnnotations(name);
+                return originalTool(name, ...prefix, arg, annotations, callback);
+            }
+            const validated = assertValidToolAnnotations(name, arg);
+            return originalTool(name, ...prefix, validated, callback);
+        }
+        const schema = middle[0];
+        const validated = assertValidToolAnnotations(name, middle[1]);
+        return originalTool(name, ...prefix, schema, validated, callback);
+    });
+    if (typeof server.registerTool === 'function') {
+        const originalRegisterTool = server.registerTool.bind(server);
+        server.registerTool = ((name, config, cb) => {
+            const annotations = config.annotations !== undefined
+                ? assertValidToolAnnotations(name, config.annotations)
+                : requireToolAnnotations(name);
+            return originalRegisterTool(name, { ...config, annotations }, cb);
+        });
+    }
+}
+export function registerToolSet(registrars, server, getClient) {
+    installToolAnnotationEnforcement(server);
     for (const registerTools of registrars) {
         registerTools(server, getClient);
     }
 }
-export function registerFreeTools(server, getClient) {
-    registerToolSet(FREE_TOOL_REGISTRARS, server, getClient);
+export function registerFreeTools(server, getClient, options = {}) {
+    const includeAddonGateway = options.includeAddonGateway ?? true;
+    const registrars = includeAddonGateway
+        ? FREE_TOOL_REGISTRARS
+        : FREE_TOOL_REGISTRARS.filter((registrar) => registrar !== registerAddonGatewayTools);
+    registerToolSet(registrars, server, getClient);
 }
 export function registerAdvancedTools(server, getClient) {
     registerToolSet(ADVANCED_TOOL_REGISTRARS, server, getClient);
@@ -156,7 +233,9 @@ export function registerStudioFutureTools(server, getClient) {
     registerToolSet(STUDIO_FUTURE_TOOL_REGISTRARS, server, getClient);
 }
 export function registerAllTools(server, getClient, options = {}) {
-    registerFreeTools(server, getClient);
+    registerFreeTools(server, getClient, {
+        includeAddonGateway: options.includeAddonGateway,
+    });
     if (options.includeAdvanced ?? true) {
         registerAdvancedTools(server, getClient);
     }
@@ -164,4 +243,5 @@ export function registerAllTools(server, getClient, options = {}) {
         registerStudioFutureTools(server, getClient);
     }
 }
+export { registerAddonGatewayTools };
 //# sourceMappingURL=index.js.map
